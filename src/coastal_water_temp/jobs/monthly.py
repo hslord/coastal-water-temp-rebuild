@@ -17,6 +17,7 @@ fetching succeeded, so a block leaves the stored means unchanged and a rerun res
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from coastal_water_temp import daily, hourly, means
 from coastal_water_temp.adapters import coops, ndbc
@@ -71,6 +72,7 @@ def run(region_path, data_dir="data", cache_dir="cache", site_dir="site", now=No
     settings = settings or load_settings(default_path(region_path))
     fetch = fetch or make_fetchers(settings, cache_dir)
     region = load_region(region_path, settings)
+    tz = ZoneInfo(region.timezone)  # daily values are for local calendar days
     recent = read_recent(Path(data_dir) / "recent" / f"{region.id}.csv")
     water_temp_rows = means.read_means(means.means_path(data_dir, region.id))
     stored_end = max((r.year for r in water_temp_rows), default=None)
@@ -99,7 +101,9 @@ def run(region_path, data_dir="data", cache_dir="cache", site_dir="site", now=No
                 values = fetch[s.source](s.id, year, feature)
                 if year in window and values:  # a station that does not measure the feature gets no file
                     hourly_out[(s.id, feature, year)] = hourly.set_values(None, year, values)
-                drows_year = daily.daily_rows(s.id, values)
+                if year < start_m and year in daily_years:  # only the hourly file is missing: the daily rows are done
+                    continue
+                drows_year = daily.daily_rows(s.id, values, tz)
                 if year >= start_m:
                     new += means.monthly_rows(s.id, values)
                 else:  # backfill only: a reading stamped in the previous year counts only if that year is fetched too

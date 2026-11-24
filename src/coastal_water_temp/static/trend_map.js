@@ -4,7 +4,7 @@
 // second year. What to draw: trend_logic.js. Page data: window.MAP_PAGE.
 (function () {
   "use strict";
-  var PAGE = window.MAP_PAGE;  // {regionId, autoWeeks, stations: [{id, name, source, lat, lon, url, features, hourly}]}
+  var PAGE = window.MAP_PAGE;  // {regionId, timezone, autoWeeks, stations: [{id, name, source, lat, lon, url, features, hourly}]}
   var FEATURES = [
     {key: "water_temp", title: "Water temperature"},
     {key: "air_temp", title: "Air temperature"},
@@ -21,6 +21,13 @@
     hourly: {dash: "solid", width: 1.8}
   };
   var RANGE_FILL = "#dcdbd6";
+  // The region's time zone as a short label such as "ET", for the hourly axis
+  var TZ_LABEL = (function () {
+    try {
+      var p = new Intl.DateTimeFormat("en-US", {timeZone: PAGE.timezone, timeZoneName: "shortGeneric"}).formatToParts(new Date());
+      return p.filter(function (x) { return x.type === "timeZoneName"; })[0].value;
+    } catch (e) { return PAGE.timezone; }
+  })();
   var pendingYears = {a: null, b: null};  // years from a link, set once the lists are filled
   var cache = {};  // station/feature (and year, for hourly) -> promise of the parsed JSON
   var view = TrendLogic.viewFor(365, 1, 1);  // the visible time span, in days from Jan 1
@@ -167,29 +174,46 @@
     }
     // hourly values need a file for at least one of the chosen years; otherwise the chart shows daily values
     var hourly = hourlyWanted && (hourlyData.a || hourlyData.b);
-    var r = hourly ? TrendLogic.hourlyChart(data.stats, hourlyData.a, hourlyData.b, s) : TrendLogic.chart(data.stats, s);
+    // In hourly view the stored UTC hours are shown at local clock times (each year on its own daylight saving dates)
+    var localA = hourly ? TrendLogic.localHours(s.year, PAGE.timezone) : null;
+    var localB = hourly && s.compareYear !== null ? TrendLogic.localHours(s.compareYear, PAGE.timezone) : null;
+    var r = hourly ? TrendLogic.hourlyChart(data.stats, hourlyData.a, hourlyData.b, s, localA.day) : TrendLogic.chart(data.stats, s);
     var perDay = hourly ? 24 : 1;
     var length = r.lines.length ? r.lines[0].values.length : (r.range ? r.range.low.length : 0);
     var ix = TrendLogic.indexRange(view, perDay, length);
-    var xs = TrendLogic.xValues(ix[0], ix[1], perDay);
+    var xs = hourly ? null : TrendLogic.xValues(ix[0], ix[1], perDay);
+    // x and y of the hours (or days) in view; an hour with no local time on this axis is left out
+    function xy(values, local) {
+      if (!hourly) return {x: xs, y: values.slice(ix[0], ix[1])};
+      var out = {x: [], y: []};
+      for (var i = ix[0]; i < ix[1]; i++) {
+        if (local.x[i] === null) continue;
+        out.x.push(local.x[i]);
+        out.y.push(values[i]);
+      }
+      return out;
+    }
     var traces = [];
     if (r.range) {  // the gray band first, so the lines sit on top of it
-      traces.push({x: xs, y: r.range.low.slice(ix[0], ix[1]), mode: "lines", line: {width: 0}, hoverinfo: "skip", showlegend: false});
-      traces.push({x: xs, y: r.range.high.slice(ix[0], ix[1]), mode: "lines", line: {width: 0}, fill: "tonexty", fillcolor: RANGE_FILL,
+      var low = xy(r.range.low, localA), high = xy(r.range.high, localA);
+      traces.push({x: low.x, y: low.y, mode: "lines", line: {width: 0}, hoverinfo: "skip", showlegend: false});
+      traces.push({x: high.x, y: high.y, mode: "lines", line: {width: 0}, fill: "tonexty", fillcolor: RANGE_FILL,
                    name: r.range.label, hoverinfo: "skip"});
     }
-    var lineTraces = seriesTraces(r.lines, xs, ix[0], ix[1], perDay);
-    lineTraces.forEach(function (t) { t.hovertemplate = "%{y:.1f} " + data.unit; });
-    traces = traces.concat(lineTraces);
+    r.lines.forEach(function (l) {
+      var st = STYLES[l.key], p = xy(l.values, l.series === "b" ? localB : localA);
+      traces.push({x: p.x, y: p.y, mode: "lines", name: l.label, connectgaps: false, hovertemplate: "%{y:.1f} " + data.unit,
+                   line: {color: COLORS[l.series], dash: st.dash, width: st.width}});
+    });
     var fullYear = view.end - view.start >= TrendLogic.DAYS;
     var layout = {
       title: {text: feature.title + " at " + current.name + " (" + current.id + ")", font: {size: 14}, x: 0.01, xanchor: "left"},
       margin: {l: 70, r: 15, t: 34, b: 60},
       xaxis: {type: "date", range: [TrendLogic.dateFromDay(view.start), TrendLogic.dateFromDay(Math.min(view.end, TrendLogic.DAYS - 0.04))],  // the full year ends on Dec 31, not Jan 1
-              title: {text: hourly ? "Date and hour (UTC)" : (fullYear ? "Calendar year (January to December)" : "Date"), standoff: 8},
+              title: {text: hourly ? "Date and hour (" + TZ_LABEL + ")" : (fullYear ? "Calendar year (January to December)" : "Date"), standoff: 8},
               tickformatstops: [{dtickrange: [null, 172800000], value: "%b %d\n%H:%M"}, {dtickrange: [172800000, 5184000000], value: "%b %d"},
                                 {dtickrange: [5184000000, null], value: "%b"}],
-              hoverformat: hourly ? "%b %d %H:00 UTC" : "%b %d", showgrid: false},
+              hoverformat: hourly ? "%b %d %H:00" : "%b %d", showgrid: false},
       yaxis: {title: {text: data.unit + (!hourly && s.smoothDays > 1 ? ", " + s.smoothDays + "-day average" : "")}, gridcolor: "#e6e5e1", zeroline: false},
       showlegend: false, hovermode: "x unified", dragmode: "zoom", paper_bgcolor: "#ffffff", plot_bgcolor: "#ffffff"
     };
@@ -198,9 +222,8 @@
     node.on("plotly_relayout", onZoom);
     window.requestAnimationFrame(function () { Plotly.Plots.resize(node); });  // fit the chart to its cell once the pop-up has its final size
     var extra = [];
-    if (r.range) extra.push("Gray band: all years " + r.range.years[0] + "-" + r.range.years[1] + ".");
     if (hourlyWanted && !hourly) extra.push("No hourly values for the chosen year(s); showing daily values.");
-    if (hourly) extra.push("Hourly values are in UTC; the band is each day's lowest daily low to highest daily high.");
+    if (hourly) extra.push("Hourly values are in " + TZ_LABEL + " (local time).");
     if (feature.key === "water_level") extra.push("The newest days are preliminary NOAA values and can still be revised.");
     notes.textContent = r.notes.concat(extra).join(" ");
     return hourly ? "hourly" : "daily";

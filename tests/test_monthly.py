@@ -76,7 +76,7 @@ def run(tmp_path, fake_ndbc, fake_coops, **kw):
 
 
 def h(y, m=1):
-    return [(utc(y, m, 1, 0), 40.0), (utc(y, m, 1, 1), 42.0)]
+    return [(utc(y, m, 1, 12), 40.0), (utc(y, m, 1, 13), 42.0)]
 
 
 def test_first_run_backfills_and_uses_last_completed_year(tmp_path):
@@ -171,8 +171,8 @@ def test_first_run_with_no_year_that_both_sources_have_is_an_error(tmp_path):
 
 
 def test_all_features_write_monthly_and_daily_files(tmp_path):
-    ndbc = Fake({("44007", 2026): h(2026), ("44007", 2026, "wind"): [(utc(2026, 1, 1, 0), 10.0)]})
-    cps = Fake({("8447930", 2026): h(2026), ("8447930", 2026, "water_level"): [(utc(2026, 1, 1, 0), 3.5)]})
+    ndbc = Fake({("44007", 2026): h(2026), ("44007", 2026, "wind"): [(utc(2026, 1, 1, 12), 10.0)]})
+    cps = Fake({("8447930", 2026): h(2026), ("8447930", 2026, "water_level"): [(utc(2026, 1, 1, 12), 3.5)]})
     _, data = run(tmp_path, ndbc, cps)
     wind = daily.read_daily(daily.daily_path(data, "t", "wind"))
     assert [(r.station_id, r.date, r.mean) for r in wind] == [("44007", date(2026, 1, 1), 10.0)]
@@ -292,3 +292,16 @@ def test_a_year_with_hourly_means_and_daily_files_is_not_refetched(tmp_path):
     cps = Fake({("8447930", 2026): h(2026)})
     run(tmp_path, ndbc, cps, rows=rows)
     assert ("44007", 2025) not in ndbc.calls and ("8447930", 2025) not in cps.calls
+
+
+def test_daily_rows_are_local_days_and_the_evening_of_dec_31_joins_across_years(tmp_path):
+    # Eastern time is UTC-5 in winter: 2026-01-01 02:00 UTC is 2025-12-31 21:00 local, and 12:00 UTC is 07:00 local on Jan 1
+    ndbc = Fake({("44007", 2026): [(utc(2026, 1, 1, 2), 30.0), (utc(2026, 1, 1, 12), 40.0)],
+                 ("44007", 2025): [(utc(2025, 12, 31, 20), 20.0)]})  # 15:00 local on Dec 31
+    cps = Fake({("8447930", 2026): h(2026)})
+    region, data = setup(tmp_path)
+    monthly.run(region, data, tmp_path / "cache", tmp_path / "site", NOW, SETTINGS, {"ndbc": ndbc, "coops": cps})
+    rows = {r.date: r for r in daily.read_daily(daily.daily_path(data, "t", "water_temp")) if r.station_id == "44007"}
+    dec31, jan1 = rows[date(2025, 12, 31)], rows[date(2026, 1, 1)]
+    assert (dec31.n_obs, dec31.mean, dec31.min, dec31.max) == (2, 25.0, 20.0, 30.0)  # 15:00 from the 2025 data plus 21:00 from the 2026 data
+    assert (jan1.n_obs, jan1.mean) == (1, 40.0)

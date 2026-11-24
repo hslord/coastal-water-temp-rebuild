@@ -112,17 +112,23 @@
 
   // Hourly view: one line per year (arrays of 8760 values or null when there is no hourly file), over
   // the daily band repeated for each hour.
-  function expandDaily(values) {
+  // `dayIdx` gives the day (0 to 364) each hour falls in; it is local time, from localHours. Without it
+  // an hour belongs to the UTC day it is stored in.
+  function expandDaily(values, dayIdx) {
     var out = [];
+    if (dayIdx) {
+      for (var i = 0; i < dayIdx.length; i++) out.push(dayIdx[i] >= 0 ? values[dayIdx[i]] : null);
+      return out;
+    }
     for (var d = 0; d < values.length; d++) for (var h = 0; h < 24; h++) out.push(values[d]);
     return out;
   }
 
-  function hourlyChart(stats, hourlyA, hourlyB, s) {
+  function hourlyChart(stats, hourlyA, hourlyB, s, dayIdx) {
     var notes = [];
     var band = rangeBand(stats, s);
     if (!band) notes.push("No years in the range " + (s.fromYear === null ? "" : s.fromYear) + " to " + (s.toYear === null ? "" : s.toYear) + ".");
-    var range = band ? {years: band.years, label: band.label, low: expandDaily(band.low), high: expandDaily(band.high)} : null;
+    var range = band ? {years: band.years, label: band.label, low: expandDaily(band.low, dayIdx), high: expandDaily(band.high, dayIdx)} : null;
     var lines = [];
     [[s.year, hourlyA, "a"], [s.compareYear, hourlyB, "b"]].forEach(function (c) {
       if (c[0] === null || c[0] === undefined) return;
@@ -130,6 +136,31 @@
       else notes.push("No hourly data for " + c[0] + ".");
     });
     return {lines: lines, range: range, notes: notes};
+  }
+
+  // ---- local time for the hourly view
+  // The 8760 stored hours of a year are UTC. For the chart each is shown at its wall-clock time in the
+  // region's time zone (tz, an IANA name such as "America/New_York") on one non-leap axis (2001), so
+  // years line up by clock time and each year follows its own daylight saving dates. Returns
+  // {x: date strings, day: local day index 0 to 364}; an hour is null (and day -1) when it falls in a
+  // different local year or on February 29 local time, and is left out of the chart.
+  var localCache = {};
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function localHours(year, tz) {
+    var key = year + "|" + tz;
+    if (localCache[key]) return localCache[key];
+    var fmt = new Intl.DateTimeFormat("en-US", {timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric"});
+    var x = [], day = [];
+    for (var i = 0; i < DAYS * 24; i++) {
+      var md = monthDay(Math.floor(i / 24));  // the stored hour's UTC month and day (no Feb 29)
+      var parts = {};
+      fmt.formatToParts(new Date(Date.UTC(year, md.month - 1, md.day, i % 24))).forEach(function (p) { parts[p.type] = parseInt(p.value, 10); });
+      if (parts.year !== year || (parts.month === 2 && parts.day === 29)) { x.push(null); day.push(-1); continue; }
+      x.push("2001-" + pad(parts.month) + "-" + pad(parts.day) + "T" + pad(parts.hour % 24) + ":00:00");
+      day.push(dayIndex(parts.month, parts.day));
+    }
+    localCache[key] = {x: x, day: day};
+    return localCache[key];
   }
 
   // ---- time span
@@ -191,6 +222,6 @@
   root.TrendLogic = {
     chart: chart, hourlyChart: hourlyChart, yearsOf: yearsOf, dateLabel: dateLabel, smooth: smooth, DAYS: DAYS,
     PRESET_DAYS: PRESET_DAYS, dayIndex: dayIndex, viewFor: viewFor, resolution: resolution, indexRange: indexRange,
-    xValues: xValues, dayFromDate: dayFromDate, dateFromDay: dateFromDay, monthDay: monthDay
+    xValues: xValues, localHours: localHours, dayFromDate: dayFromDate, dateFromDay: dateFromDay, monthDay: monthDay
   };
 })(typeof window !== "undefined" ? window : this);

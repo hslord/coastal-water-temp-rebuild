@@ -60,7 +60,7 @@ def render_map_page(region, settings, available):
                  "url": settings.sources[s.source].station_page_url.format(id=s.id),
                  "features": available.get(s.id, none)["features"], "hourly": available.get(s.id, none)["hourly"]}
                 for s in region.stations]
-    page = {"regionId": region.id, "autoWeeks": settings.hourly_auto_weeks, "stations": stations}
+    page = {"regionId": region.id, "timezone": region.timezone, "autoWeeks": settings.hourly_auto_weeks, "stations": stations}
     template = resources.files("coastal_water_temp").joinpath("templates/map.html").read_text(encoding="utf-8")
     return Template(template).substitute(title=escape(f"Trend charts for {region.title}"), table_href=escape(f"{region.id}.html"),
                                          page_json=json.dumps(page).replace("</", "<\\/"))

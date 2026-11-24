@@ -28,12 +28,17 @@ def daily_path(data_dir, region_id, feature):
     return Path(data_dir) / "daily" / f"{region_id}_{feature}.csv"
 
 
-def daily_rows(station_id, hourly):
-    """Group [(utc_hour, value)] into one DailyRow per UTC day that has a value: the mean, lowest and
-    highest of that day's hourly values."""
+def daily_rows(station_id, hourly, tz=None):
+    """Group [(utc_hour, value)] into one DailyRow per calendar day that has a value: the mean, lowest and
+    highest of that day's hourly values. A day is a day in the time zone `tz` (a ZoneInfo, the region's
+    time zone, so a day runs from local midnight to local midnight and has 23 or 25 hours when the clocks
+    change); with no tz it is a UTC day.
+
+    The hours of one UTC year fall in two local years at the ends: the evening of December 31 local time
+    is in the next UTC year's data. merge_duplicates joins the two partial days."""
     groups = defaultdict(list)
     for t, v in hourly:
-        groups[t.date()].append(v)
+        groups[(t.astimezone(tz) if tz else t).date()].append(v)
     return [DailyRow(station_id, d, len(v), sum(v) / len(v), min(v), max(v)) for d, v in sorted(groups.items())]
 
 

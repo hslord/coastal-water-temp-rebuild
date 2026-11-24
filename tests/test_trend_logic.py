@@ -163,3 +163,37 @@ def test_x_values_and_date_conversions_round_trip():
     assert run_js('TrendLogic.dayFromDate("2001-03-01 12:00")') == 59.5
     assert run_js("TrendLogic.dateFromDay(59.5)") == "2001-03-01T12:00:00"
     assert run_js("TrendLogic.monthDay(59.7)") == {"month": 3, "day": 1}
+
+
+# ---- local time in the hourly view
+
+def local_hours(year, tz="America/New_York"):
+    return run_js(f'TrendLogic.localHours({year}, {json.dumps(tz)})')
+
+
+def test_local_hours_shift_the_stored_utc_hours_to_the_region_time_zone():
+    lh = local_hours(2025)
+    assert len(lh["x"]) == 8760
+    # stored hours 0 to 4 are 19:00 to 23:00 on Dec 31 2024 local time: another year, left out
+    assert lh["x"][:5] == [None] * 5 and lh["day"][:5] == [-1] * 5
+    assert lh["x"][5] == "2001-01-01T00:00:00" and lh["day"][5] == 0   # 05:00 UTC is midnight in EST
+    jul = 181 * 24 + 4  # July 1 04:00 UTC is midnight in EDT (UTC-4)
+    assert lh["x"][jul] == "2001-07-01T00:00:00"
+    assert lh["x"][8759] == "2001-12-31T18:00:00"  # the last stored hour; the next five local hours are in the next UTC year
+
+
+def test_local_hours_follow_that_years_daylight_saving_dates():
+    lh = local_hours(2025)
+    i = (31 + 28 + 8) * 24 + 6  # March 9 2025, 06:00 UTC = 01:00 EST; the clocks jump to 3:00 an hour later
+    assert lh["x"][i] == "2001-03-09T01:00:00" and lh["x"][i + 1] == "2001-03-09T03:00:00"  # 02:00 does not exist
+    j = (304 + 1) * 24 + 5  # Nov 2 2025 05:00 UTC = 01:00 EDT, then 06:00 UTC = 01:00 EST again
+    assert lh["x"][j] == "2001-11-02T01:00:00" and lh["x"][j + 1] == "2001-11-02T01:00:00"
+
+
+def test_hourly_band_is_repeated_over_local_days_not_utc_days():
+    stats = make_stats({2026: (3, 7, 10)})
+    stats["min"]["2026"][0] = 1.0   # local Jan 1 has a different low than the other days
+    day = [-1] * 5 + [0] * 24 + [1] * 24 + [-1] * (8760 - 53)  # a stand-in for localHours(...).day
+    r = run_js(f"TrendLogic.hourlyChart({json.dumps(stats)}, null, null, {json.dumps(SETTINGS)}, {json.dumps(day)})")
+    assert r["range"]["low"][4] is None and r["range"]["low"][5] == 1.0 and r["range"]["low"][28] == 1.0
+    assert r["range"]["low"][29] == 3.0

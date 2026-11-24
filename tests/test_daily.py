@@ -77,3 +77,29 @@ def test_screen_needs_enough_years_of_that_day():
     rows.append(DailyRow("A", date(2010, 6, 1), 24, 70.0, 0.0, 100.0))
     assert daily.screen(rows, 15.0, 8) == set()  # only 7 years of that day
     assert daily.screen(rows, 15.0, 7) != set()
+
+
+def test_daily_rows_can_group_by_local_calendar_days():
+    from zoneinfo import ZoneInfo
+    ny = ZoneInfo("America/New_York")
+    hourly = [(utc(2024, 1, 2, 3), 1.0),    # 22:00 on Jan 1 local (EST, UTC-5)
+              (utc(2024, 1, 2, 4), 3.0),    # 23:00 on Jan 1
+              (utc(2024, 1, 2, 5), 8.0),    # 00:00 on Jan 2
+              (utc(2024, 7, 2, 3), 6.0)]    # 23:00 on Jul 1 local (EDT, UTC-4)
+    local = {r.date: (r.n_obs, r.mean) for r in daily.daily_rows("A", hourly, ny)}
+    assert local == {date(2024, 1, 1): (2, 2.0), date(2024, 1, 2): (1, 8.0), date(2024, 7, 1): (1, 6.0)}
+    utc_days = {r.date: r.n_obs for r in daily.daily_rows("A", hourly)}
+    assert utc_days == {date(2024, 1, 2): 3, date(2024, 7, 2): 1}
+
+
+def test_a_local_day_with_a_clock_change_has_23_or_25_hours():
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+    ny = ZoneInfo("America/New_York")
+    def day(y, m, d):  # every UTC hour from local midnight to the next local midnight
+        start = datetime(y, m, d, tzinfo=ny).astimezone(UTC)
+        end = datetime(y, m, d, tzinfo=ny) + timedelta(days=1)
+        end = end.replace(tzinfo=ny).astimezone(UTC)
+        return [(start + timedelta(hours=k), 1.0) for k in range(int((end - start).total_seconds() // 3600))]
+    assert daily.daily_rows("A", day(2024, 3, 10), ny)[0].n_obs == 23   # clocks go forward
+    assert daily.daily_rows("A", day(2024, 11, 3), ny)[0].n_obs == 25   # clocks go back

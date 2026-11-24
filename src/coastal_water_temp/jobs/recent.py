@@ -4,7 +4,7 @@ Reads (never writes) data/means/. Writes data/recent/<region id>.csv, the curren
 data/daily/<region id>_<feature>.csv and site/<region id>.html. A failed fetch keeps what is stored;
 the page blanks any reading older than the recent window in config/settings.toml.
 
-Daily means, per station and feature:
+Daily means, per station and feature (a day is a local calendar day in the region's time zone):
 - Start of the refresh: January 1 of the year after the latest year in the stored means, so any
   gap between the monthly job's latest year and today is covered (it moves forward by itself when
   the monthly job adds a year; with no means stored, January 1 of the current year).
@@ -24,6 +24,7 @@ import sys
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -73,6 +74,7 @@ def refresh_daily(region, data_dir, now, settings, fetchers, end_year=None):
 
     end_year is the latest year in the stored means; the refresh starts on January 1 after it.
     """
+    tz = ZoneInfo(region.timezone)  # daily values are for local calendar days
     jan1 = date((end_year or now.year - 1) + 1, 1, 1)
     today = now.date()
     out, warnings, hourly_fetched = {}, [], {}
@@ -106,7 +108,9 @@ def refresh_daily(region, data_dir, now, settings, fetchers, end_year=None):
                 warnings.append(f"{s.id} {feature}: {type(e).__name__}: {e}")
                 failed[s.source] += 1
                 continue
-            new = daily.daily_rows(s.id, values)
+            new = daily.daily_rows(s.id, values, tz)
+            if s.source == "coops":  # the fetch starts at 00:00 UTC, which is the evening of the day before in local time: that day is partial
+                new = [r for r in new if r.date >= begin]
             if not new:  # no data is not a reason to drop stored days
                 continue
             hourly_fetched[(s.id, feature)] = values

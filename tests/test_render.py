@@ -124,7 +124,7 @@ def test_map_page_lists_every_station_with_coordinates_features_and_station_page
     import re
     html = render_map_page(REGION, SETTINGS, {"8447930": {"features": ["water_temp", "wind"], "hourly": {"wind": [2025, 2026]}}})
     page = json.loads(re.search(r"window.MAP_PAGE = (.*?);</script>", html, re.DOTALL).group(1))
-    assert page["regionId"] == "test-coast"
+    assert page["regionId"] == "test-coast" and page["timezone"] == "America/New_York"
     assert [s["id"] for s in page["stations"]] == ["44007", "8447930", "8454049"]
     wh = page["stations"][1]
     assert (wh["lat"], wh["lon"], wh["features"]) == (41.5, -70.7, ["water_temp", "wind"])
