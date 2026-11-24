@@ -2,10 +2,12 @@
 // and the settings. Each chart shows a year as one line (its daily mean, or its hourly values when zoomed
 // in) with a ribbon from its daily low to its daily high, over the normal (average) for each day, a darker
 // band for the typical range and a lighter band for the extremes; optionally a second year, or everything
-// as the difference from normal. What to draw: trend_logic.js. Page data: window.MAP_PAGE.
+// as the difference from normal. The View menu switches to a by-year chart: one point per year, the average
+// over the visible days, with the normal, typical range and a trend line. What to draw: trend_logic.js.
+// Page data: window.MAP_PAGE.
 (function () {
   "use strict";
-  var PAGE = window.MAP_PAGE;  // {regionId, timezone, autoWeeks, stations: [{id, name, source, lat, lon, url, features, hourly, hourlyStats}]}
+  var PAGE = window.MAP_PAGE;  // {regionId, timezone, autoWeeks, byYearMinCoverage, stations: [{id, name, source, lat, lon, url, features, hourly, hourlyStats}]}
   var FEATURES = [
     {key: "water_temp", title: "Water temperature"},
     {key: "air_temp", title: "Air temperature"},
@@ -80,6 +82,7 @@
       compareYear: intOrNull("compare-year"),
       fromYear: intOrNull("from-year"), toYear: intOrNull("to-year"),
       anomaly: el("show").value === "anomaly",
+      byYear: el("view").value === "byyear",
       mode: el("resolution").value,
       autoWeeks: PAGE.autoWeeks
     };
@@ -105,13 +108,13 @@
       draw();
     });
   });
-  ["year", "compare-year", "from-year", "to-year", "show", "resolution"].forEach(function (id) {
+  ["year", "compare-year", "from-year", "to-year", "view", "show", "resolution"].forEach(function (id) {
     el(id).addEventListener("input", draw);
     el(id).addEventListener("change", draw);
   });
   el("reset").addEventListener("click", function () {
     el("year").value = currentYear; el("compare-year").value = ""; el("from-year").value = ""; el("to-year").value = "";
-    el("show").value = "values"; el("resolution").value = "auto";
+    el("view").value = "through"; el("show").value = "values"; el("resolution").value = "auto";
     el("span").value = "year"; el("start-month").value = 1; el("start-day").value = 1;
     applySpanControls();
     draw();
@@ -281,6 +284,78 @@
     el("legend").innerHTML = out.join("");
   }
 
+  // By-year chart: one point per year, the average of the daily mean over the visible days
+  function drawByYear(feature, data, s) {
+    var node = el("chart-" + feature.key), notes = el("notes-" + feature.key);
+    if (!data) {
+      Plotly.purge(node);
+      node.innerHTML = "<p class=\"none\">" + feature.title + ": not measured at " + current.name + " (no data).</p>";
+      notes.textContent = "";
+      return;
+    }
+    var r = TrendLogic.byYear(data.stats, s, view, PAGE.byYearMinCoverage);
+    var pts = r.points, traces = [];
+    if (!pts.length) { Plotly.purge(node); node.innerHTML = "<p class=\"none\">No data.</p>"; notes.textContent = ""; return; }
+    var x0 = pts[0].year - 0.5, x1 = pts[pts.length - 1].year + 0.5, unit = data.unit, short = unit.split(" ")[0];
+    var hover = "%{x}: %{y:.1f} " + unit + "<br>%{customdata} of " + r.windowDays + " days";
+    if (r.typical) traces.push({x: [x0, x1, x1, x0, x0], y: [r.typical.low, r.typical.low, r.typical.high, r.typical.high, r.typical.low],
+                                mode: "lines", line: {width: 0}, fill: "toself", fillcolor: TYPICAL_FILL, hoverinfo: "skip", name: "typical range"});
+    if (r.average !== null) traces.push({x: [x0, x1], y: [r.average, r.average], mode: "lines", line: {color: NORMAL_COLOR, width: 1.5},
+                                         hovertemplate: "normal %{y:.1f} " + unit, name: "normal"});
+    if (r.trend) traces.push({x: [r.trend.firstYear, r.trend.lastYear], y: [r.trend.y0, r.trend.y1], mode: "lines",
+                              line: {color: "#0b0b0b", width: 1.5, dash: "dash"}, hoverinfo: "skip", name: "trend"});
+    var series = {a: s.year, b: s.compareYear};
+    traces.push({x: pts.map(function (p) { return p.year; }), y: pts.map(function (p) { return p.value; }), mode: "lines", connectgaps: false,
+                 line: {color: "#d4d3ce", width: 1}, hoverinfo: "skip", showlegend: false});  // joins the years, behind the points
+    function dots(list, name, color, size, open) {
+      if (!list.length) return;
+      traces.push({x: list.map(function (p) { return p.year; }), y: list.map(function (p) { return p.value; }), customdata: list.map(function (p) { return p.n; }),
+                   mode: "markers", name: name, hovertemplate: hover, marker: {color: open ? "rgba(0,0,0,0)" : color, size: size, line: {color: color, width: open ? 2 : 0}}});
+    }
+    var others = pts.filter(function (p) { return p.value !== null && p.year !== series.a && p.year !== series.b; });
+    dots(others.filter(function (p) { return p.full; }), "other years", NORMAL_COLOR, 7, false);
+    dots(others.filter(function (p) { return !p.full; }), "other years (few days)", NORMAL_COLOR, 7, true);
+    ["a", "b"].forEach(function (k) {
+      var p = pts.filter(function (q) { return q.year === series[k] && q.value !== null; });
+      dots(p, String(series[k]), COLORS[k], 11, p.length && !p[0].full);
+    });
+    var span = r.windowDays >= TrendLogic.DAYS ? "the whole year" : r.first + " to " + r.last;
+    var layout = {
+      title: {text: feature.title + " at " + current.name + " (" + current.id + ")", font: {size: 14}, x: 0.01, xanchor: "left"},
+      margin: {l: 70, r: 15, t: 34, b: 60},
+      xaxis: {title: {text: "Year (each point is the average over " + span + ")", standoff: 8}, dtick: 5, showgrid: false, fixedrange: true},
+      yaxis: {title: {text: r.anomaly ? "Difference from normal (" + short + ")" : unit}, gridcolor: "#e6e5e1", zeroline: false, fixedrange: true},
+      showlegend: false, hovermode: "closest", dragmode: false, paper_bgcolor: "#ffffff", plot_bgcolor: "#ffffff"
+    };
+    Plotly.react(node, traces, layout, {responsive: true, displaylogo: false, displayModeBar: false});
+    node.removeAllListeners("plotly_relayout");  // no zoom here: the time span is set with the controls
+    window.requestAnimationFrame(function () { Plotly.Plots.resize(node); });
+    var extra = [];
+    if (r.trend) extra.push("Trend: " + (r.trend.perDecade >= 0 ? "+" : "") + r.trend.perDecade.toFixed(2) + " " + short + " per decade, " +
+                            r.trend.firstYear + "-" + r.trend.lastYear + " (" + r.trend.count + " years).");
+    else extra.push("Not enough years with data for a trend.");
+    if (pts.some(function (p) { return !p.full && p.value !== null; })) extra.push("Open circles are years with data on fewer than " + Math.round(PAGE.byYearMinCoverage * 100) + "% of these days, or that stop short of the span (a year in progress); they are not in the normal or trend.");
+    if (feature.key === "water_level") extra.push("The newest days are preliminary NOAA values and can still be revised.");
+    notes.textContent = r.notes.concat(extra).join(" ");
+  }
+
+  function legendByYear(s) {
+    var out = [];
+    function item(svg, text) { out.push("<span class=\"item\">" + svg + text + "</span>"); }
+    function dot(color, open) {
+      return "<svg width=\"16\" height=\"14\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"7\" r=\"5\" fill=\"" + (open ? "none" : color) + "\" stroke=\"" + color + "\" stroke-width=\"2\"/></svg>";
+    }
+    item(dot(COLORS.a, false), s.year);
+    if (s.compareYear !== null) item(dot(COLORS.b, false), s.compareYear);
+    item(dot(NORMAL_COLOR, false), "other years");
+    item(dot(NORMAL_COLOR, true), "other years with too few days, or still in progress");
+    item(swatch(NORMAL_COLOR, false, 1.5), "normal (average of the years that count)");
+    item(box(TYPICAL_FILL), "typical range (middle half of years)");
+    item("<svg width=\"34\" height=\"14\" aria-hidden=\"true\"><line x1=\"0\" y1=\"7\" x2=\"34\" y2=\"7\" stroke=\"#0b0b0b\" stroke-width=\"1.5\" stroke-dasharray=\"6 4\"/></svg>", "trend");
+    if (s.anomaly) item("", "<b>showing the difference from normal</b>");
+    el("legend").innerHTML = out.join("");
+  }
+
   // A drag-zoom on any chart sets the visible span for all four; a double-click shows the full year again
   function onZoom(ev) {
     if (ev["xaxis.range[0]"] !== undefined) {
@@ -307,6 +382,12 @@
       if (token !== drawToken) return;
       fillYears(datas);
       var s = settings();
+      el("resolution").disabled = s.byYear;  // daily or hourly does not apply to the by-year view
+      if (s.byYear) {
+        FEATURES.forEach(function (f, i) { drawByYear(f, datas[i], s); });
+        legendByYear(s);
+        return;
+      }
       var hourlyWanted = TrendLogic.resolution(s.mode, view.end - view.start, s.autoWeeks) === "hourly";
       return Promise.all(FEATURES.map(function (f) {
         if (!hourlyWanted || !datas[FEATURES.indexOf(f)]) return Promise.resolve({a: null, b: null, stats: null});
@@ -353,6 +434,7 @@
     if (params.day) el("start-day").value = params.day;
     if (params.values) el("resolution").value = params.values;
     if (params.show) el("show").value = params.show;
+    if (params.view) el("view").value = params.view;
     if (params.year) pendingYears.a = params.year;
     if (params.compare) pendingYears.b = params.compare;
     applySpanControls();

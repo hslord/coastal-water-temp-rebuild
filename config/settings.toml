@@ -77,6 +77,12 @@ stats_min_values = 30
 # in the Values menu.
 auto_weeks = 4
 
+[byyear]
+# The map page's "By year" view shows one point per year: the average over the visible days. A year counts
+# toward the normal, the typical range and the trend only when it has data on at least this share of
+# those days; other years are drawn as open circles.
+min_coverage = 0.8
+
 [site]
 # The region whose page is also published as the site's home page (index.html).
 home_region = "northern-atlantic-coast"

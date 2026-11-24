@@ -26,6 +26,7 @@ class Settings:
     hourly_stats_pool_days: int
     hourly_stats_min_values: int
     hourly_auto_weeks: int
+    by_year_min_coverage: float
     water_level_recheck_days: int
     home_region: str
     user_agent: str
@@ -58,6 +59,7 @@ def load_settings(path) -> Settings:
         hourly_stats_pool_days=int(data["hourly"]["stats_pool_days"]),
         hourly_stats_min_values=int(data["hourly"]["stats_min_values"]),
         hourly_auto_weeks=int(data["hourly"]["auto_weeks"]),
+        by_year_min_coverage=float(data["byyear"]["min_coverage"]),
         water_level_recheck_days=int(data["daily"]["water_level_recheck_days"]),
         home_region=data["site"]["home_region"],
         user_agent=data["http"]["user_agent"],

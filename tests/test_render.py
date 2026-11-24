@@ -128,7 +128,7 @@ def test_map_page_lists_every_station_with_coordinates_features_and_station_page
     assert [s["id"] for s in page["stations"]] == ["44007", "8447930", "8454049"]
     wh = page["stations"][1]
     assert (wh["lat"], wh["lon"], wh["features"]) == (41.5, -70.7, ["water_temp", "wind"])
-    assert wh["hourly"] == {"wind": [2025, 2026]} and wh["hourlyStats"] == ["wind"] and page["autoWeeks"] == SETTINGS.hourly_auto_weeks
+    assert wh["hourly"] == {"wind": [2025, 2026]} and wh["hourlyStats"] == ["wind"] and page["autoWeeks"] == SETTINGS.hourly_auto_weeks and page["byYearMinCoverage"] == 0.8
     assert page["stations"][0]["hourlyStats"] == []
     assert wh["url"] == SETTINGS.sources["coops"].station_page_url.format(id="8447930")
     assert page["stations"][0]["features"] == []  # no data files for this station

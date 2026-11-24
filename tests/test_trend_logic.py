@@ -245,3 +245,82 @@ def test_the_from_and_to_years_do_not_apply_to_the_hourly_statistics_and_the_pag
     r = hourly_chart_with_stats(STATS, [6.0] * 8760, None, hstats(), fromYear=2020, toYear=2022)
     assert any("use all years" in n for n in r["notes"])
     assert r["extremes"]["years"] == [1990, 2025]
+
+
+# ---- by-year view
+
+def by_year(stats, view=None, min_coverage=0.8, **override):
+    view = view or {"start": 0, "end": 365}
+    s = {**SETTINGS, **override}
+    return run_js(f"TrendLogic.byYear({json.dumps(stats)}, {json.dumps(s)}, {json.dumps(view)}, {min_coverage})")
+
+
+def ramp_stats(first=2000, last=2009):
+    """Daily means equal to year - first, so the yearly values are 0, 1, 2, ..."""
+    return make_stats({y: (y - first, y - first, y - first) for y in range(first, last + 1)})
+
+
+def test_by_year_gives_one_average_per_year_over_the_visible_days():
+    stats = {"mean": {"2020": [1.0] * 31 + [9.0] * 334, "2021": [3.0] * 31 + [9.0] * 334}, "min": {}, "max": {}}
+    r = by_year(stats, {"start": 0, "end": 31})   # January only
+    assert [(p["year"], p["value"], p["n"], p["full"]) for p in r["points"]] == [(2020, 1.0, 31, True), (2021, 3.0, 31, True)]
+    assert r["windowDays"] == 31 and r["first"] == "Jan 1" and r["last"] == "Jan 31"
+    assert by_year(stats)["points"][0]["value"] == pytest.approx((31 * 1.0 + 334 * 9.0) / 365)  # the whole year
+
+
+def test_by_year_normal_typical_range_and_trend_from_the_years_that_count():
+    r = by_year(ramp_stats())   # yearly values 0..9
+    assert r["average"] == 4.5 and r["baseCount"] == 10 and r["baseYears"] == [2000, 2009]
+    assert r["typical"]["low"] == pytest.approx(2.25) and r["typical"]["high"] == pytest.approx(6.75)
+    t = r["trend"]
+    assert t["perDecade"] == pytest.approx(10.0) and (t["firstYear"], t["lastYear"], t["count"]) == (2000, 2009, 10)
+    assert t["y0"] == pytest.approx(0.0) and t["y1"] == pytest.approx(9.0)
+
+
+def test_a_year_with_too_few_days_is_drawn_as_partial_and_left_out_of_the_normal_and_trend():
+    stats = ramp_stats()
+    stats["mean"]["2009"] = [9.0] * 150 + [None] * 215   # 41% of the year
+    r = by_year(stats)
+    last = r["points"][-1]
+    assert (last["year"], last["full"], last["n"]) == (2009, False, 150) and last["value"] == 9.0
+    assert r["baseCount"] == 9 and r["average"] == 4.0 and r["baseYears"] == [2000, 2008]
+    stats["mean"]["2009"] = [9.0 if i % 2 == 0 else None for i in range(365)]   # every other day: 50% of the days, both ends present
+    assert by_year(stats)["points"][-1]["full"] is False and by_year(stats, min_coverage=0.4)["points"][-1]["full"] is True
+
+
+def test_by_year_trend_needs_eight_years_and_typical_range_three():
+    assert by_year(ramp_stats(2000, 2006))["trend"] is None   # 7 years
+    assert by_year(ramp_stats(2000, 2007))["trend"] is not None
+    assert by_year(ramp_stats(2000, 2001))["typical"] is None
+
+
+def test_the_range_of_years_limits_the_normal_and_trend_but_every_year_is_still_a_point():
+    r = by_year(ramp_stats(), fromYear=2004, toYear=2009)
+    assert len(r["points"]) == 10 and r["baseYears"] == [2004, 2009] and r["average"] == 6.5 and r["trend"] is None  # 6 years
+
+
+def test_by_year_difference_from_normal_subtracts_the_average_from_points_band_and_trend():
+    r = by_year(ramp_stats(), anomaly=True)
+    assert r["anomaly"] is True and r["average"] == 0.0
+    assert [p["value"] for p in r["points"]][:3] == [-4.5, -3.5, -2.5]
+    assert r["typical"]["low"] == pytest.approx(-2.25) and r["trend"]["y0"] == pytest.approx(-4.5) and r["trend"]["y1"] == pytest.approx(4.5)
+    assert r["trend"]["perDecade"] == pytest.approx(10.0)   # the slope does not change
+    none = by_year(ramp_stats(), anomaly=True, fromYear=2030, toYear=2031)
+    assert none["anomaly"] is False and none["average"] is None and none["notes"]
+
+
+def test_a_year_that_stops_short_of_the_end_of_the_span_is_partial_even_with_enough_days():
+    stats = ramp_stats()
+    stats["mean"]["2009"] = [9.0] * 329 + [None] * 36        # 90% of the days, but nothing for the last 36: a year in progress
+    last = by_year(stats)["points"][-1]
+    assert (last["n"], last["full"]) == (329, False)
+    stats["mean"]["2009"] = [9.0] * 100 + [None] * 36 + [9.0] * 229   # 90% of the days with a gap in the middle: counts
+    assert by_year(stats)["points"][-1]["full"] is True
+    stats["mean"]["2009"] = [None] * 40 + [9.0] * 325         # starts late in January: partial too
+    assert by_year(stats)["points"][-1]["full"] is False
+
+
+def test_a_short_span_allows_one_day_missing_at_each_end():
+    stats = {"mean": {"2020": [None] + [5.0] * 5 + [None] + [5.0] * 358, "2021": [None, None] + [5.0] * 5}, "min": {}, "max": {}}
+    r = by_year(stats, {"start": 0, "end": 7}, min_coverage=0.7)
+    assert [p["full"] for p in r["points"]] == [True, False]   # 2020 misses only day 1 and day 7; 2021 starts two days late

@@ -25,6 +25,8 @@ water_level_recheck_days = 30
 stats_pool_days = 3
 stats_min_values = 30
 auto_weeks = 4
+[byyear]
+min_coverage = 0.8
 [site]
 home_region = "a-region"
 [http]

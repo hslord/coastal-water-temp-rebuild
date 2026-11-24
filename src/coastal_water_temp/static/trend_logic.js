@@ -184,6 +184,49 @@
             average: b ? b.average : null, anomaly: anomaly, notes: notes};
   }
 
+  // ---- by-year view
+  // One point per year: the average of the daily mean over the visible days (view: {start, end} in days
+  // from Jan 1; "Full year" is the whole year). A year counts toward the normal, the typical range and the
+  // trend only when it has data on at least minCoverage of those days, reaching (nearly) both ends of the
+  // span, and is inside the chosen range of years; other years are still drawn, marked as partial.
+  var MIN_YEARS_FOR_TREND = 8;
+
+  function byYear(stats, s, view, minCoverage) {
+    var start = Math.max(0, Math.floor(view.start)), end = Math.min(DAYS, Math.ceil(view.end));
+    var days = end - start, notes = [], points = [];
+    var edge = Math.max(1, Math.ceil(0.05 * days));  // a year has to reach (nearly) both ends of the span
+    yearsOf(stats).forEach(function (y) {
+      var arr = stats.mean[y].slice(start, end), n = countValid(arr), first = -1, last = -1;
+      arr.forEach(function (v, i) { if (v !== null) { if (first < 0) first = i; last = i; } });
+      // enough days, and not cut short at either end: a year in progress would otherwise be compared on
+      // a different part of the season
+      points.push({year: y, value: n ? mean(arr) : null, n: n,
+                   full: n >= minCoverage * days && first <= edge && last >= days - 1 - edge});
+    });
+    var base = points.filter(function (p) {
+      return p.full && p.value !== null &&
+             (s.fromYear == null || p.year >= s.fromYear) && (s.toYear == null || p.year <= s.toYear);
+    });
+    var values = base.map(function (p) { return p.value; }).sort(function (a, b) { return a - b; });
+    var avg = values.length ? mean(values) : null;
+    var anomaly = !!s.anomaly;
+    if (anomaly && avg === null) { anomaly = false; notes.push("There is no normal to compare with, so values are shown."); }
+    var rel = function (v) { return anomaly && v !== null ? v - avg : v; };
+    var typical = values.length >= MIN_YEARS_FOR_TYPICAL ? {low: rel(percentile(values, 0.25)), high: rel(percentile(values, 0.75))} : null;
+    var trend = null;
+    if (base.length >= MIN_YEARS_FOR_TREND) {  // an ordinary least squares line through the years that count
+      var mx = mean(base.map(function (p) { return p.year; })), my = avg, sxy = 0, sxx = 0;
+      base.forEach(function (p) { sxy += (p.year - mx) * (p.value - my); sxx += (p.year - mx) * (p.year - mx); });
+      var slope = sxy / sxx, first = base[0].year, last = base[base.length - 1].year;
+      trend = {perDecade: slope * 10, firstYear: first, lastYear: last, count: base.length,
+               y0: rel(my + slope * (first - mx)), y1: rel(my + slope * (last - mx))};
+    }
+    return {points: points.map(function (p) { return {year: p.year, value: rel(p.value), n: p.n, full: p.full}; }),
+            windowDays: days, first: dateLabel(start), last: dateLabel(end - 1), baseCount: base.length,
+            baseYears: base.length ? [base[0].year, base[base.length - 1].year] : null,
+            average: avg === null ? null : rel(avg), typical: typical, trend: trend, anomaly: anomaly, notes: notes};
+  }
+
   // ---- local time for the hourly view
   // The 8760 stored hours of a year are UTC. For the chart each is shown at its wall-clock time in the
   // region's time zone (tz, an IANA name such as "America/New_York") on one non-leap axis (2001), so
@@ -266,7 +309,7 @@
   }
 
   root.TrendLogic = {
-    chart: chart, hourlyChart: hourlyChart, yearsOf: yearsOf, dateLabel: dateLabel, DAYS: DAYS,
+    chart: chart, hourlyChart: hourlyChart, byYear: byYear, yearsOf: yearsOf, dateLabel: dateLabel, DAYS: DAYS,
     PRESET_DAYS: PRESET_DAYS, dayIndex: dayIndex, viewFor: viewFor, resolution: resolution, indexRange: indexRange,
     xValues: xValues, localHours: localHours, dayFromDate: dayFromDate, dateFromDay: dateFromDay, monthDay: monthDay
   };
