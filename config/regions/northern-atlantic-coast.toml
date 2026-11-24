@@ -94,11 +94,6 @@ source = "coops"
 name = "Providence"
 
 [[stations]]
-id = "8454049"
-source = "coops"
-name = "Quonset Point"
-
-[[stations]]
 id = "8461490"
 source = "coops"
 name = "New London"

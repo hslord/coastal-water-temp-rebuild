@@ -14,17 +14,17 @@ def write(tmp_path, body):
     return p
 
 
-def test_northern_atlantic_coast_has_22_stations():
+def test_northern_atlantic_coast_has_21_stations():
     r = load_region(REGION, SETTINGS)
     assert r.title == "Northern Atlantic Coast"
     assert r.timezone == "America/New_York"
-    assert len(r.stations) == 22
+    assert len(r.stations) == 21
 
 
 def test_order_is_ndbc_first_then_coops_ascending():
     ids = [s.id for s in load_region(REGION, SETTINGS).stations]
     assert ids[:7] == ["44005", "44007", "44008", "44011", "44013", "44018", "44020"]
-    assert ids[7:] == sorted(ids[7:]) and len(ids[7:]) == 15
+    assert ids[7:] == sorted(ids[7:]) and len(ids[7:]) == 14
 
 
 def test_second_region_loads_from_config_only_and_is_sorted(tmp_path):

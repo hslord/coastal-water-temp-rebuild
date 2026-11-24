@@ -7,7 +7,7 @@ The project currently covers one region, the Northern Atlantic Coast, with its s
 **Live page:** [hslord.github.io/coastal-water-temp-rebuild](https://hslord.github.io/coastal-water-temp-rebuild/)
 
 ## Data Refresh Rules
-- A daily GitHub Action refreshes the recent temperature for every station.
+- A daily GitHub Action refreshes the recent temperature for every station and the current year's daily values (`data/daily/`).
 - A monthly GitHub Action adds a year to the monthly averages when that year is complete.
 - Both Actions rebuild the pages and publish them to GitHub Pages. The data used to build the pages is stored in `data/`.
 
@@ -46,6 +46,7 @@ The page is written to `site/`. The first monthly run fetches all history and ta
 - `config/settings.toml`: settings shared by every region: the outlier screening thresholds, the recent-reading window, the history start years, which region is the home page, and each source's address and request pause.
 - `src/coastal_water_temp/adapters/`: one module per data source, each with the same two functions.
 - `src/coastal_water_temp/means.py`, `recent_readings.py` and `render.py`: monthly-means storage and outlier screening, the stored latest readings, and the HTML page (built from `templates/page.html`).
+- `trend_lines.ipynb`: trend plots per feature for one station (current year, 10 and 20-year averages, lowest and highest year), read from `data/daily/`. Change the settings in its first code cell.
 - `src/coastal_water_temp/jobs/`: the daily (`recent`) and monthly jobs, run with `cwt-recent` and `cwt-monthly`.
 - `.github/workflows/`: the two scheduled Actions.
 

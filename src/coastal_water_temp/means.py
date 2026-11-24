@@ -8,6 +8,13 @@ from pathlib import Path
 FIELDS = ("station_id", "year", "month", "n_obs", "mean_f")
 
 
+def means_path(data_dir, region_id, feature="water_temp"):
+    """Where a region's monthly means for one feature are stored. Water temperature keeps the
+    original file name; the other features add the feature name."""
+    name = region_id if feature == "water_temp" else f"{region_id}_{feature}"
+    return Path(data_dir) / "means" / f"{name}.csv"
+
+
 @dataclass(frozen=True)
 class MeanRow:
     station_id: str

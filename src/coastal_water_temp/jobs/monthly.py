@@ -1,4 +1,9 @@
-"""Monthly job: extend the monthly means with newly completed years, then rebuild the page.
+"""Monthly job: extend the monthly and daily means with newly completed years, then rebuild the page.
+
+Fetches all four features (daily.FEATURES) once and writes both the monthly means
+(data/means/) and the daily means (data/daily/) from the same hourly data. Only water
+temperature is shown on the page. A station that does not measure a feature gets no rows for it.
+Daily rows of years after the end year (written by the recent job) are kept.
 
 Rules: completed years only; a year enters the means only when both sources
 have data for it (a source "has" a year when one of its stations with a recent reading has data
@@ -10,7 +15,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from coastal_water_temp import means
+from coastal_water_temp import daily, means
 from coastal_water_temp.adapters import coops, ndbc
 from coastal_water_temp.recent_readings import read_recent
 from coastal_water_temp.regions import load_region
@@ -20,8 +25,10 @@ from coastal_water_temp.settings import default_path, load_settings
 
 def make_fetchers(settings, cache_dir):
     return {
-        "ndbc": lambda station, year: ndbc.hourly_history(station, year, settings, cache_dir=Path(cache_dir) / "ndbc"),
-        "coops": lambda station, year: coops.hourly_history(station, year, settings, cache_dir=Path(cache_dir) / "coops"),
+        "ndbc": lambda station, year, feature="water_temp": ndbc.hourly_history(
+            station, year, settings, cache_dir=Path(cache_dir) / "ndbc", feature=feature),
+        "coops": lambda station, year, feature="water_temp": coops.hourly_history(
+            station, year, settings, cache_dir=Path(cache_dir) / "coops", feature=feature),
     }
 
 
@@ -61,28 +68,53 @@ def run(region_path, data_dir="data", cache_dir="cache", site_dir="site", now=No
     settings = settings or load_settings(default_path(region_path))
     fetch = fetch or make_fetchers(settings, cache_dir)
     region = load_region(region_path, settings)
-    means_path = Path(data_dir) / "means" / f"{region.id}.csv"
-    rows = means.read_means(means_path)
     recent = read_recent(Path(data_dir) / "recent" / f"{region.id}.csv")
-    stored_end = max((r.year for r in rows), default=None)
+    water_temp_rows = means.read_means(means.means_path(data_dir, region.id))
+    stored_end = max((r.year for r in water_temp_rows), default=None)
     end_year = common_end_year(region, recent, now, fetch, settings, stored_end)
-    new = []
-    for s in region.stations:
-        last = max((r.year for r in rows if r.station_id == s.id), default=None)
-        start = settings.first_year[s.source] if last is None else last + 1
-        for year in range(start, end_year + 1):
-            new += means.monthly_rows(s.id, fetch[s.source](s.id, year))
-    rows = means.merge_duplicates([r for r in rows if r.year <= end_year] + new)
-    means.write_means(means_path, rows)
-    write_site(site_dir, region, render_page(region, rows, end_year, recent, now, settings), settings)
-    return end_year, len(new)
+    supported = {"ndbc": ndbc.FEATURES, "coops": coops.FEATURES}
+    results = {}  # feature -> (monthly rows, daily rows, station-years fetched), written after all fetching succeeded
+    n_new = 0
+    for feature in daily.FEATURES:
+        rows = means.read_means(means.means_path(data_dir, region.id, feature))
+        drows = daily.read_daily(daily.daily_path(data_dir, region.id, feature))
+        new, dnew, fetched = [], [], set()
+        for s in region.stations:
+            if feature not in supported[s.source]:
+                continue
+            # A year is fetched (once, for both files) when it is new to the monthly means, or when the
+            # means have it but the daily file has no rows for it yet (a backfill of the daily file).
+            last_m = max((r.year for r in rows if r.station_id == s.id), default=None)
+            start_m = settings.first_year[s.source] if last_m is None else last_m + 1
+            means_years = {r.year for r in rows if r.station_id == s.id}
+            daily_years = {r.date.year for r in drows if r.station_id == s.id}
+            years = set(range(start_m, end_year + 1)) | {y for y in means_years if y not in daily_years}
+            for year in sorted(years):
+                hourly = fetch[s.source](s.id, year, feature)
+                drows_year = daily.daily_rows(s.id, hourly)
+                if year >= start_m:
+                    new += means.monthly_rows(s.id, hourly)
+                else:  # backfill only: a reading stamped in the previous year counts only if that year is fetched too
+                    drows_year = [r for r in drows_year if (s.id, r.date.year) in fetched or r.date.year == year]
+                dnew += drows_year
+                fetched.add((s.id, year))
+        rows = means.merge_duplicates([r for r in rows if r.year <= end_year] + new)
+        # a fetched station-year replaces the daily rows the recent job stored for it
+        kept = [r for r in drows if (r.station_id, r.date.year) not in fetched]
+        results[feature] = (rows, daily.merge_duplicates(kept + dnew))
+        n_new += len(new)
+    for feature, (rows, drows) in results.items():
+        means.write_means(means.means_path(data_dir, region.id, feature), rows)
+        daily.write_daily(daily.daily_path(data_dir, region.id, feature), drows)
+    write_site(site_dir, region, render_page(region, results["water_temp"][0], end_year, recent, now, settings), settings)
+    return end_year, n_new
 
 
 def main(argv=None):
     """Command line: cwt-monthly <region file>."""
     args = sys.argv[1:] if argv is None else argv
     year, n = run(args[0])
-    print(f"means through {year}; {n} new station-month rows")
+    print(f"means and daily means through {year}; {n} new station-month rows")
 
 
 if __name__ == "__main__":

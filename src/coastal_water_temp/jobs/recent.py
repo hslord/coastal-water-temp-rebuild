@@ -1,17 +1,30 @@
-"""Recent job (daily): update each station's latest reading, then rebuild the region page.
+"""Recent job (daily): update each station's latest reading and the current year's daily means, then rebuild the region page.
 
-Reads (never writes) data/means/<region id>.csv. Writes data/recent/<region id>.csv and
-site/<region id>.html. A failed fetch keeps the stored reading; the page blanks any reading
-older than the recent window in config/settings.toml.
+Reads (never writes) data/means/. Writes data/recent/<region id>.csv, the current-year rows of
+data/daily/<region id>_<feature>.csv and site/<region id>.html. A failed fetch keeps what is stored;
+the page blanks any reading older than the recent window in config/settings.toml.
+
+Daily means, per station and feature:
+- Start of the refresh: January 1 of the year after the latest year in the stored means, so any
+  gap between the monthly job's latest year and today is covered (it moves forward by itself when
+  the monthly job adds a year; with no means stored, January 1 of the current year).
+- CO-OPS: fetch from overlap_days before the last stored day from that start (from the start itself
+  if none is stored) and replace the stored days from there on. Water level also refetches
+  water_level_recheck_days back every run: verified hourly values, then 6-minute readings for the
+  days after the last verified hour, so verified values replace preliminary ones.
+- NDBC: the realtime file (45 days, one request per buoy for all features) is added to the stored
+  rows; it cannot fill a gap longer than 45 days; for a day in both, the one with more observations is kept.
+A fetch that fails keeps the station's stored rows and adds a warning. If every fetch to a source
+fails, or a source blocks us, nothing is written and the run raises.
 """
 import sys
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import requests
 
-from coastal_water_temp import means
+from coastal_water_temp import daily, means
 from coastal_water_temp.adapters import coops, ndbc
 from coastal_water_temp.adapters.errors import BlockedError
 from coastal_water_temp.recent_readings import read_recent, write_recent
@@ -28,7 +41,75 @@ def make_latest(settings):
     }
 
 
-def run(region_path, data_dir="data", site_dir="site", now=None, settings=None, latest=None):
+def make_daily_fetchers(settings):
+    """{source name: function(station_id, feature, begin_date, now) -> [(utc_hour, value)]}"""
+    realtime = {}  # one NDBC realtime request per buoy serves every feature
+
+    def ndbc_fetch(station, feature, begin, now):
+        if station not in realtime:
+            realtime[station] = ndbc.realtime_hourly(station, settings)
+        return realtime[station].get(feature, [])
+
+    def coops_fetch(station, feature, begin, now):
+        today = now.date()
+        hourly = coops.hourly_range(station, begin, today, settings, feature)
+        if feature != "water_level":
+            return hourly
+        # verified hourly values end weeks ago; the 6-minute readings fill the days after them
+        start = hourly[-1][0].date() if hourly else begin
+        out = dict(coops.water_level_6min(station, start, today, settings))
+        out.update(hourly)  # a verified value wins over a preliminary one for the same hour
+        return sorted(out.items())
+
+    return {"ndbc": ndbc_fetch, "coops": coops_fetch}
+
+
+def refresh_daily(region, data_dir, now, settings, fetchers, end_year=None):
+    """(rows per feature, warnings, attempts per source, failures per source); writes nothing.
+
+    end_year is the latest year in the stored means; the refresh starts on January 1 after it.
+    """
+    jan1 = date((end_year or now.year - 1) + 1, 1, 1)
+    today = now.date()
+    out, warnings = {}, []
+    attempts, failed, blocked = Counter(), Counter(), set()
+    for feature in daily.FEATURES:
+        rows = daily.read_daily(daily.daily_path(data_dir, region.id, feature))
+        for s in region.stations:
+            if feature not in {"ndbc": ndbc.FEATURES, "coops": coops.FEATURES}[s.source]:
+                continue
+            attempts[s.source] += 1
+            if s.source in blocked:
+                warnings.append(f"{s.id} {feature}: skipped, {s.source} is blocking requests")
+                failed[s.source] += 1
+                continue
+            mine = [r for r in rows if r.station_id == s.id and r.date >= jan1]
+            if not mine:
+                begin = jan1
+            elif feature == "water_level":
+                begin = max(jan1, today - timedelta(days=settings.water_level_recheck_days))
+            else:
+                begin = max(jan1, max(r.date for r in mine) - timedelta(days=settings.overlap_days))
+            try:
+                hourly = fetchers[s.source](s.id, feature, begin, now)
+            except BlockedError as e:
+                blocked.add(s.source)
+                warnings.append(f"{s.id} {feature}: {e}")
+                failed[s.source] += 1
+                continue
+            except (RuntimeError, ValueError, KeyError, requests.RequestException) as e:  # stored rows stay
+                warnings.append(f"{s.id} {feature}: {type(e).__name__}: {e}")
+                failed[s.source] += 1
+                continue
+            new = daily.daily_rows(s.id, hourly)
+            if not new:  # no data is not a reason to drop stored days
+                continue
+            rows = daily.keep_fuller(rows, new) if s.source == "ndbc" else daily.replace_from(rows, s.id, begin, new)
+        out[feature] = rows
+    return out, warnings, attempts, failed
+
+
+def run(region_path, data_dir="data", site_dir="site", now=None, settings=None, latest=None, daily_fetch=None):
     """Returns a list of warning strings (failed fetches).
 
     A failed fetch for some stations only adds a warning. If the fetch fails for every station of
@@ -38,6 +119,7 @@ def run(region_path, data_dir="data", site_dir="site", now=None, settings=None, 
     now = now or datetime.now(UTC)
     settings = settings or load_settings(default_path(region_path))
     latest = latest or make_latest(settings)
+    daily_fetch = daily_fetch or make_daily_fetchers(settings)
     region = load_region(region_path, settings)
     recent_path = Path(data_dir) / "recent" / f"{region.id}.csv"
     recent = read_recent(recent_path)
@@ -66,9 +148,16 @@ def run(region_path, data_dir="data", site_dir="site", now=None, settings=None, 
     dead = [src for src in total if failed[src] == total[src]]
     if dead:
         raise RuntimeError(f"every {', '.join(dead)} station fetch failed for {region.id}: {warnings[0]}")
-    write_recent(recent_path, recent)
     rows = means.read_means(Path(data_dir) / "means" / f"{region.id}.csv")
     end_year = max((r.year for r in rows), default=0)  # the monthly job writes only years up to the common end year
+    daily_rows, daily_warnings, d_attempts, d_failed = refresh_daily(region, data_dir, now, settings, daily_fetch, end_year or None)
+    warnings += daily_warnings
+    dead = [src for src in d_attempts if d_failed[src] == d_attempts[src]]
+    if dead:
+        raise RuntimeError(f"every {', '.join(dead)} daily-value fetch failed for {region.id}: {daily_warnings[0]}")
+    write_recent(recent_path, recent)
+    for feature, feature_rows in daily_rows.items():
+        daily.write_daily(daily.daily_path(data_dir, region.id, feature), feature_rows)
     write_site(site_dir, region, render_page(region, rows, end_year, recent, now, settings), settings)
     return warnings
 

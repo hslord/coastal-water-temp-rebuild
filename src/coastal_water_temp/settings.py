@@ -20,9 +20,12 @@ class Settings:
     recent_window: timedelta
     active_window: timedelta
     first_year: dict
+    overlap_days: int
+    water_level_recheck_days: int
     home_region: str
     user_agent: str
     timeout_seconds: float
+    retry_pauses: tuple
     sources: dict  # name -> Source, in display order
 
 
@@ -44,8 +47,11 @@ def load_settings(path) -> Settings:
         recent_window=timedelta(hours=data["display"]["recent_window_hours"]),
         active_window=timedelta(days=data["history"]["active_window_days"]),
         first_year=first_year,
+        overlap_days=int(data["daily"]["overlap_days"]),
+        water_level_recheck_days=int(data["daily"]["water_level_recheck_days"]),
         home_region=data["site"]["home_region"],
         user_agent=data["http"]["user_agent"],
         timeout_seconds=data["http"]["timeout_seconds"],
+        retry_pauses=tuple(float(x) for x in data["http"]["retry_pauses_seconds"]),
         sources=sources,
     )
