@@ -99,13 +99,13 @@ def screen_hourly(values, station_id, limits, gap, spike_gap=None):
     return out
 
 
-def write_trend_data(site_dir, data_dir, region, settings, now):
+def write_trend_data(site_dir, data_dir, region, settings):
     """Write one JSON file per station and feature that has daily rows.
 
     Features with a gap in settings.screening_daily_max_gap have outlier values left out first (daily.screen);
     hourly values also get the spike rule (settings.screening_hourly_spike_gap).
     Hourly files are copied the same way. Returns {station id: {"features": [features with a file],
-    "hourly": {feature: [years with an hourly file]}}}, which the map page uses to know what to load."""
+    "hourly": {feature: [years with an hourly file]}, "hourlyStats": [features with hourly statistics]}}, which the map page uses to know what to load."""
     out = Path(site_dir) / "data" / region.id
     available = defaultdict(lambda: {"features": [], "hourly": {}})
     for feature in daily.FEATURES:
@@ -125,10 +125,13 @@ def write_trend_data(site_dir, data_dir, region, settings, now):
             payload = {"unit": UNITS[feature], "stats": stats}
             (out / f"{s.id}_{feature}.json").write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
             available[s.id]["features"].append(feature)
-            for year in range(hourly.first_year(now, settings.hourly_years), now.year + 1):
+            stats_file = Path(data_dir) / "hourly_stats" / region.id / f"{s.id}_{feature}.json"
+            if stats_file.exists():  # the hourly normal, typical range and extremes (hourly_stats.py), copied as they are
+                (out / "hourly_stats").mkdir(parents=True, exist_ok=True)
+                (out / "hourly_stats" / stats_file.name).write_text(stats_file.read_text(encoding="utf-8"), encoding="utf-8")
+                available[s.id]["hourlyStats"] = available[s.id].get("hourlyStats", []) + [feature]
+            for year in hourly.years_with_files(data_dir, region.id, s.id, feature):
                 values = hourly.read_hourly(hourly.hourly_path(data_dir, region.id, s.id, feature, year))
-                if values is None:
-                    continue
                 values = screen_hourly(values, s.id, limits, gap, spike_gap)
                 hourly.write_hourly(out / "hourly" / f"{s.id}_{feature}_{year}.json", year, values)
                 available[s.id]["hourly"].setdefault(feature, []).append(year)

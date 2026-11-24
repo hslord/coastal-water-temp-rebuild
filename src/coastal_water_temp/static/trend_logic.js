@@ -2,13 +2,17 @@
 // Pure functions with no page access, so they can be tested on their own.
 //
 // stats: {"mean": {"2025": [365 daily values or null], ...}, "min": {...}, "max": {...}}
-//        (index 0 = Jan 1; Feb 29 is left out; each value is the day's mean / lowest / highest hourly value)
-// settings: {year: 2026, compareYear: null, fromYear: null, toYear: null, smoothDays: 1}
+//        (index 0 = Jan 1; Feb 29 is left out; each value is the mean / lowest / highest hourly value of a day)
+// settings: {year: 2026, compareYear: null, fromYear: null, toYear: null, anomaly: false}
 //
-// Result: the selected year's daily high, mean and low lines (and the compare year's, if one is chosen),
-// and a gray band from the lowest daily low to the highest daily high ever recorded on each day, over
-// the chosen range of years. Hourly values (8760 per year) are drawn as one line per year over the same
-// band, repeated for each hour of the day. The time span helpers work in days from January 1 (0 to 365).
+// A chart is made of:
+//   - normal: the average of the daily mean over the chosen range of years (default all), for each day
+//   - typical: the middle half of those years (25th to 75th percentile of the daily mean), a darker band
+//   - extremes: the lowest daily low to the highest daily high ever recorded, a lighter band
+//   - the selected year (and the compare year): one line, its daily mean, with a ribbon from its daily low to its daily high
+// With anomaly on, everything is shown as the difference from normal. Hourly values (8760 per year) are
+// drawn as one line per year over the same bands repeated for each hour. The time span helpers work in
+// days from January 1 (0 to 365).
 (function (root) {
   "use strict";
   var DAYS = 365;
@@ -36,84 +40,102 @@
     return n;
   }
 
-  // Centered rolling mean over `days` days (1 = unchanged); a window with no values gives null.
-  function smooth(values, days) {
-    if (days <= 1) return values;
-    var half = Math.floor(days / 2), out = [];
-    for (var i = 0; i < values.length; i++) {
-      out.push(mean(values.slice(Math.max(0, i - half), Math.min(values.length, i + half + 1))));
-    }
-    return out;
-  }
-
-  // For each day, the lowest / highest value over several years' arrays (nulls ignored).
-  function perDay(arrays, how) {
-    var out = [];
-    for (var d = 0; d < DAYS; d++) {
-      var best = null;
-      for (var k = 0; k < arrays.length; k++) {
-        var v = arrays[k][d];
-        if (v === null || v === undefined) continue;
-        if (best === null || (how === "min" ? v < best : v > best)) best = v;
-      }
-      out.push(best);
-    }
-    return out;
-  }
-
   function yearsOf(stats) {
     return Object.keys(stats.mean || {}).map(Number).sort(function (a, b) { return a - b; });
   }
 
-  // The gray band: the years inside the chosen range
-  function rangeBand(stats, s) {
-    var inRange = yearsOf(stats).filter(function (y) {
+  // linear-interpolation percentile (p from 0 to 1) of an ascending array
+  function percentile(sorted, p) {
+    var idx = (sorted.length - 1) * p, lo = Math.floor(idx), hi = Math.ceil(idx);
+    return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
+  }
+
+  var MIN_YEARS_FOR_TYPICAL = 3;  // a day needs this many years for its typical range
+
+  // The years inside the chosen range
+  function yearsInRange(stats, s) {
+    return yearsOf(stats).filter(function (y) {
       return (s.fromYear === null || s.fromYear === undefined || y >= s.fromYear) &&
              (s.toYear === null || s.toYear === undefined || y <= s.toYear);
     });
-    if (!inRange.length) return null;
+  }
+
+  // For each day over those years: the average and 25th/75th percentile of the daily mean, and the
+  // lowest daily low and highest daily high
+  function baseline(stats, years) {
+    var out = {avg: [], p25: [], p75: [], low: [], high: []};
+    for (var d = 0; d < DAYS; d++) {
+      var means = [], lo = null, hi = null;
+      years.forEach(function (y) {
+        var m = stats.mean[y][d], a = stats.min[y][d], b = stats.max[y][d];
+        if (m !== null && m !== undefined) means.push(m);
+        if (a !== null && a !== undefined && (lo === null || a < lo)) lo = a;
+        if (b !== null && b !== undefined && (hi === null || b > hi)) hi = b;
+      });
+      means.sort(function (a, b) { return a - b; });
+      out.avg.push(means.length ? mean(means) : null);
+      out.p25.push(means.length >= MIN_YEARS_FOR_TYPICAL ? percentile(means, 0.25) : null);
+      out.p75.push(means.length >= MIN_YEARS_FOR_TYPICAL ? percentile(means, 0.75) : null);
+      out.low.push(lo);
+      out.high.push(hi);
+    }
+    return out;
+  }
+
+  function noRangeNote(s) {
+    return "No years in the range " + (s.fromYear === null ? "" : s.fromYear) + " to " + (s.toYear === null ? "" : s.toYear) + ".";
+  }
+
+  // The bands and the normal line, as arrays over `n` days or hours. `expand` repeats a daily array
+  // for each hour; `rel` turns values into differences from normal when that view is on.
+  function bands(base, years, s, expand) {
+    var avg = expand(base.avg);
+    var rel = function (arr) {
+      if (!s.anomaly) return arr;
+      return arr.map(function (v, i) { return v === null || avg[i] === null ? null : v - avg[i]; });
+    };
+    var span = years[0] + "-" + years[years.length - 1];
     return {
-      years: [inRange[0], inRange[inRange.length - 1]],
-      label: "All years " + inRange[0] + "-" + inRange[inRange.length - 1] + ": lowest daily low to highest daily high",
-      low: perDay(inRange.map(function (y) { return stats.min[y]; }), "min"),
-      high: perDay(inRange.map(function (y) { return stats.max[y]; }), "max")
+      avg: avg, rel: rel,
+      extremes: {years: [years[0], years[years.length - 1]], label: "Lowest daily low to highest daily high, " + span,
+                 low: rel(expand(base.low)), high: rel(expand(base.high))},
+      typical: {label: "Typical range (middle half of years), " + span, low: rel(expand(base.p25)), high: rel(expand(base.p75))},
+      average: {label: "Normal (average, " + span + ")", values: rel(avg)}
     };
   }
 
-  // One year's daily high, mean and low lines; `series` is "a" (selected year) or "b" (compare year)
-  function yearLines(stats, year, series, s, notes) {
-    var lines = [];
-    if (!(stats.mean[year] && countValid(stats.mean[year]) > 0)) {
-      notes.push("No data for " + year + ".");
-      return lines;
-    }
-    var n = countValid(stats.mean[year]), last = 0;
-    stats.mean[year].forEach(function (v, i) { if (v !== null) last = i; });
-    var through = n < DAYS ? " (through " + dateLabel(last) + ")" : "";
-    [["max", "daily high"], ["mean", "daily mean"], ["min", "daily low"]].forEach(function (c) {
-      lines.push({key: c[0], series: series, label: year + " " + c[1] + (c[0] === "mean" ? through : ""),
-                  values: smooth(stats[c[0]][year], s.smoothDays)});
-    });
-    if (n < 0.9 * (last + 1)) {
-      notes.push(year + ": data for " + n + " of the " + (last + 1) + " days so far. Gaps are outages; " +
-                 "a buoy's line starts when its realtime data was first stored.");
-    }
-    return lines;
-  }
-
   function chart(stats, s) {
-    var notes = [];
-    var range = rangeBand(stats, s);
-    if (!range) notes.push("No years in the range " + (s.fromYear === null ? "" : s.fromYear) + " to " + (s.toYear === null ? "" : s.toYear) + ".");
-    var lines = yearLines(stats, s.year, "a", s, notes);
-    if (s.compareYear !== null && s.compareYear !== undefined) lines = lines.concat(yearLines(stats, s.compareYear, "b", s, notes));
-    return {lines: lines, range: range, notes: notes};
+    var notes = [], years = yearsInRange(stats, s);
+    var base = years.length ? baseline(stats, years) : null;
+    if (!base) notes.push(noRangeNote(s));
+    var anomaly = !!s.anomaly;
+    if (anomaly && !base) { anomaly = false; notes.push("There is no normal to compare with, so values are shown."); }
+    var st = {year: s.year, anomaly: anomaly};
+    var b = base ? bands(base, years, st, function (v) { return v; }) : null;
+    var rel = b ? b.rel : function (v) { return v; };
+    var lines = [], ribbons = [];
+    [[s.year, "a"], [s.compareYear, "b"]].forEach(function (c) {
+      var year = c[0], series = c[1];
+      if (year === null || year === undefined) return;
+      if (!(stats.mean[year] && countValid(stats.mean[year]) > 0)) { notes.push("No data for " + year + "."); return; }
+      var n = countValid(stats.mean[year]), last = 0;
+      stats.mean[year].forEach(function (v, i) { if (v !== null) last = i; });
+      var through = n < DAYS ? " (through " + dateLabel(last) + ")" : "";
+      lines.push({key: "mean", series: series, label: year + " daily mean" + through, values: rel(stats.mean[year])});
+      ribbons.push({series: series, label: year + " daily low to high",
+                    low: rel(stats.min[year]), high: rel(stats.max[year])});
+      if (n < 0.9 * (last + 1)) {
+        notes.push(year + ": data for " + n + " of the " + (last + 1) + " days so far. Gaps are outages; " +
+                   "a buoy's line starts when its realtime data was first stored.");
+      }
+    });
+    return {lines: lines, ribbons: ribbons, typical: b ? b.typical : null, extremes: b ? b.extremes : null,
+            average: b ? b.average : null, anomaly: anomaly, notes: notes};
   }
 
-  // Hourly view: one line per year (arrays of 8760 values or null when there is no hourly file), over
-  // the daily band repeated for each hour.
-  // `dayIdx` gives the day (0 to 364) each hour falls in; it is local time, from localHours. Without it
-  // an hour belongs to the UTC day it is stored in.
+  // Hourly view: one line per year (arrays of 8760 values or null when there is no hourly file) over the
+  // bands and the normal line repeated for each hour. `dayIdx` gives the day (0 to 364) each hour falls
+  // in, in local time (localHours); without it an hour belongs to the UTC day it is stored in.
   function expandDaily(values, dayIdx) {
     var out = [];
     if (dayIdx) {
@@ -124,18 +146,42 @@
     return out;
   }
 
-  function hourlyChart(stats, hourlyA, hourlyB, s, dayIdx) {
-    var notes = [];
-    var band = rangeBand(stats, s);
-    if (!band) notes.push("No years in the range " + (s.fromYear === null ? "" : s.fromYear) + " to " + (s.toYear === null ? "" : s.toYear) + ".");
-    var range = band ? {years: band.years, label: band.label, low: expandDaily(band.low, dayIdx), high: expandDaily(band.high, dayIdx)} : null;
+  // The bands and normal from the hourly statistics (hstats: {years, avg, p25, p75, min, max}, one value
+  // for each stored hour, from all completed years); the range of years setting does not apply to them.
+  function hourlyBands(hstats, anomaly) {
+    var avg = hstats.avg, span = hstats.years[0] + "-" + hstats.years[1];
+    var rel = function (arr) {
+      if (!anomaly) return arr;
+      return arr.map(function (v, i) { return v === null || avg[i] === null ? null : v - avg[i]; });
+    };
+    return {
+      avg: avg, rel: rel,
+      extremes: {years: hstats.years, label: "Lowest to highest value for each hour, " + span, low: rel(hstats.min), high: rel(hstats.max)},
+      typical: {label: "Typical range (middle half of years) for each hour, " + span, low: rel(hstats.p25), high: rel(hstats.p75)},
+      average: {label: "Normal (average for each hour, " + span + ")", values: rel(avg)}
+    };
+  }
+
+  // hstats is optional: without it the bands are the daily ones repeated for each hour
+  function hourlyChart(stats, hourlyA, hourlyB, s, dayIdx, hstats) {
+    var notes = [], years = yearsInRange(stats, s);
+    var base = years.length ? baseline(stats, years) : null;
+    if (!hstats && !base) notes.push(noRangeNote(s));
+    var anomaly = !!s.anomaly;
+    if (anomaly && !hstats && !base) { anomaly = false; notes.push("There is no normal to compare with, so values are shown."); }
+    var expand = function (v) { return expandDaily(v, dayIdx); };
+    var b = hstats ? hourlyBands(hstats, anomaly) : (base ? bands(base, years, {anomaly: anomaly}, expand) : null);
+    if (hstats && (s.fromYear != null || s.toYear != null)) notes.push("The hourly normal and bands use all years, whatever the from and to years are.");
     var lines = [];
     [[s.year, hourlyA, "a"], [s.compareYear, hourlyB, "b"]].forEach(function (c) {
       if (c[0] === null || c[0] === undefined) return;
-      if (c[1] && countValid(c[1]) > 0) lines.push({key: "hourly", series: c[2], label: c[0] + " hourly", values: c[1]});
-      else notes.push("No hourly data for " + c[0] + ".");
+      if (!(c[1] && countValid(c[1]) > 0)) { notes.push("No hourly data for " + c[0] + "."); return; }
+      var values = c[1];
+      if (anomaly) values = values.map(function (v, i) { return v === null || b.avg[i] === null ? null : v - b.avg[i]; });
+      lines.push({key: "hourly", series: c[2], label: c[0] + " hourly", values: values});
     });
-    return {lines: lines, range: range, notes: notes};
+    return {lines: lines, ribbons: [], typical: b ? b.typical : null, extremes: b ? b.extremes : null,
+            average: b ? b.average : null, anomaly: anomaly, notes: notes};
   }
 
   // ---- local time for the hourly view
@@ -220,7 +266,7 @@
   }
 
   root.TrendLogic = {
-    chart: chart, hourlyChart: hourlyChart, yearsOf: yearsOf, dateLabel: dateLabel, smooth: smooth, DAYS: DAYS,
+    chart: chart, hourlyChart: hourlyChart, yearsOf: yearsOf, dateLabel: dateLabel, DAYS: DAYS,
     PRESET_DAYS: PRESET_DAYS, dayIndex: dayIndex, viewFor: viewFor, resolution: resolution, indexRange: indexRange,
     xValues: xValues, localHours: localHours, dayFromDate: dayFromDate, dateFromDay: dateFromDay, monthDay: monthDay
   };

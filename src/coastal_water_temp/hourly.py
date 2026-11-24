@@ -1,9 +1,9 @@
-"""Hourly values for the last few years: data/hourly/<region id>/<station id>_<feature>_<year>.json.
+"""Hourly values for every year with data: data/hourly/<region id>/<station id>_<feature>_<year>.json.
 
 One file per station, feature and year, holding one value per hour of the year (UTC):
     {"year": 2025, "values": [v or null, ... 8760 values]}
 Index 0 is January 1 00:00; February 29 is left out so every year has 8760 hours and lines up hour
-for hour (the same as the daily files). Only the last `settings.hourly_years` years are kept.
+for hour (the same as the daily files).
 """
 import json
 from datetime import date
@@ -24,9 +24,10 @@ def hourly_path(data_dir, region_id, station_id, feature, year):
     return Path(data_dir) / "hourly" / region_id / f"{station_id}_{feature}_{year}.json"
 
 
-def first_year(now, years):
-    """The oldest year that keeps hourly values."""
-    return now.year - years + 1
+def years_with_files(data_dir, region_id, station_id, feature):
+    """The years that have an hourly file for the station and feature, ascending."""
+    folder = Path(data_dir) / "hourly" / region_id
+    return sorted(int(p.stem.rsplit("_", 1)[1]) for p in folder.glob(f"{station_id}_{feature}_*.json")) if folder.exists() else []
 
 
 def read_hourly(path):
@@ -55,15 +56,3 @@ def set_values(existing, year, hourly):
         if i is not None:
             values[i] = round(v, 2)
     return values
-
-
-def prune(data_dir, region_id, now, years):
-    """Delete the region's hourly files older than the window. Returns how many were deleted."""
-    folder = Path(data_dir) / "hourly" / region_id
-    n = 0
-    if folder.exists():
-        for p in folder.glob("*.json"):
-            if int(p.stem.rsplit("_", 1)[1]) < first_year(now, years):
-                p.unlink()
-                n += 1
-    return n

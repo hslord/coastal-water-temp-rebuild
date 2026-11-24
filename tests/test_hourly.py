@@ -29,9 +29,8 @@ def test_write_and_read_round_trip(tmp_path):
     assert p.name == "8447930_wind_2025.json" and hourly.read_hourly(p) == values
 
 
-def test_prune_deletes_only_years_before_the_window(tmp_path):
-    for year in (2022, 2023, 2024, 2026):
-        hourly.write_hourly(hourly.hourly_path(tmp_path, "r", "A", "wind", year), year, [None] * hourly.HOURS)
-    assert hourly.first_year(utc(2026, 11, 24), 3) == 2024
-    assert hourly.prune(tmp_path, "r", utc(2026, 11, 24), 3) == 2
-    assert sorted(p.name for p in (tmp_path / "hourly" / "r").iterdir()) == ["A_wind_2024.json", "A_wind_2026.json"]
+def test_years_with_files_lists_the_years_of_one_station_and_feature(tmp_path):
+    for station, feature, year in (("A", "wind", 2023), ("A", "wind", 2021), ("A", "air_temp", 2020), ("B", "wind", 2022)):
+        hourly.write_hourly(hourly.hourly_path(tmp_path, "r", station, feature, year), year, [None] * hourly.HOURS)
+    assert hourly.years_with_files(tmp_path, "r", "A", "wind") == [2021, 2023]
+    assert hourly.years_with_files(tmp_path, "r", "A", "water_level") == [] and hourly.years_with_files(tmp_path, "nope", "A", "wind") == []

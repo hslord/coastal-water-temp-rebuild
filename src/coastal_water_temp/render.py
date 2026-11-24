@@ -58,7 +58,7 @@ def render_map_page(region, settings, available):
     none = {"features": [], "hourly": {}}
     stations = [{"id": s.id, "name": s.name, "source": s.source, "lat": s.lat, "lon": s.lon,
                  "url": settings.sources[s.source].station_page_url.format(id=s.id),
-                 "features": available.get(s.id, none)["features"], "hourly": available.get(s.id, none)["hourly"]}
+                 "features": available.get(s.id, none)["features"], "hourly": available.get(s.id, none)["hourly"], "hourlyStats": available.get(s.id, none).get("hourlyStats", [])}
                 for s in region.stations]
     page = {"regionId": region.id, "timezone": region.timezone, "autoWeeks": settings.hourly_auto_weeks, "stations": stations}
     template = resources.files("coastal_water_temp").joinpath("templates/map.html").read_text(encoding="utf-8")
@@ -84,7 +84,7 @@ def write_site(site_dir, region, html, settings):
         (out / "index.html").write_text(html, encoding="utf-8")
 
 
-def build_map(site_dir, data_dir, region, settings, now):
+def build_map(site_dir, data_dir, region, settings):
     """Write the per-station chart data and the region's map page."""
-    available = trend_data.write_trend_data(site_dir, data_dir, region, settings, now)
+    available = trend_data.write_trend_data(site_dir, data_dir, region, settings)
     write_map(site_dir, region, render_map_page(region, settings, available))

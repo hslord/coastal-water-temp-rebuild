@@ -7,7 +7,7 @@ The project currently covers one region, the Northern Atlantic Coast, with its s
 **Live page:** [hslord.github.io/coastal-water-temp-rebuild](https://hslord.github.io/coastal-water-temp-rebuild/)
 
 ## Data Refresh Rules
-- A daily GitHub Action refreshes the recent temperature for every station and the current year's daily values (`data/daily/`), and keeps hourly values for the last 3 years (`data/hourly/`).
+- A daily GitHub Action refreshes the recent temperature for every station and the current year's daily values (`data/daily/`), and keeps hourly values for every year (`data/hourly/`).
 - A monthly GitHub Action adds a year to the monthly averages when that year is complete.
 - Both Actions rebuild the pages and publish them to GitHub Pages. The data used to build the pages is stored in `data/`.
 

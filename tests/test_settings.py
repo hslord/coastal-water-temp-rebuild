@@ -22,7 +22,8 @@ first_year = { a = 1990 }
 overlap_days = 3
 water_level_recheck_days = 30
 [hourly]
-years = 3
+stats_pool_days = 3
+stats_min_values = 30
 auto_weeks = 4
 [site]
 home_region = "a-region"

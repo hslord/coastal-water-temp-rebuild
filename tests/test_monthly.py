@@ -52,19 +52,20 @@ class Fake:
         return self.data.get((station, year), [])
 
 
-def setup(tmp_path, recent_stations=("44007", "8447930"), rows=(), with_daily=True):
+def setup(tmp_path, recent_stations=("44007", "8447930"), rows=(), with_daily=True, with_hourly=True):
     region = tmp_path / "t.toml"
     region.write_text(REGION)
     data = tmp_path / "data"
     write_recent(data / "recent" / "t.csv", {s: (utc(2027, 1, 20, 10), 50.0) for s in recent_stations})
     if rows:
         means.write_means(data / "means" / "t.csv", list(rows))
-        if with_daily:  # the daily and hourly files are as far along as the means
+        if with_daily:  # the daily files are as far along as the means
             daily.write_daily(daily.daily_path(data, "t", "water_temp"),
                               [DailyRow(r.station_id, date(r.year, r.month, 1), r.n_obs, r.mean_f, r.mean_f, r.mean_f) for r in rows])
+        if with_hourly:  # and so are the hourly files
             for st in ("44007", "44005", "8447930"):
                 for feature in daily.FEATURES:
-                    for year in (2025, 2026):
+                    for year in range(min(r.year for r in rows), 2027):
                         hourly.write_hourly(hourly.hourly_path(data, "t", st, feature, year), year, [None] * hourly.HOURS)
     return region, data
 
@@ -265,18 +266,15 @@ def test_a_complete_daily_file_is_not_refetched(tmp_path):
     assert ("44007", 2025) not in ndbc.calls and ("8447930", 2025) not in cps.calls
 
 
-def test_completed_years_in_the_window_get_hourly_files_and_older_ones_are_deleted(tmp_path):
-    ndbc = Fake({("44007", 2025): [(utc(2025, 3, 1, 5), 41.0)], ("44007", 2026): h(2026)})
-    cps = Fake({("8447930", 2025): [(utc(2025, 3, 1, 5), 42.0)], ("8447930", 2026): h(2026)})
-    region, data = setup(tmp_path)
-    old = hourly.hourly_path(data, "t", "44007", "water_temp", 2023)  # window for 2027 is 2025 to 2027
-    hourly.write_hourly(old, 2023, [None] * hourly.HOURS)
-    monthly.run(region, data, tmp_path / "cache", tmp_path / "site", NOW, SETTINGS, {"ndbc": ndbc, "coops": cps})
-    got = hourly.read_hourly(hourly.hourly_path(data, "t", "44007", "water_temp", 2025))
-    assert got[59 * 24 + 5] == 41.0
+def test_completed_years_with_means_but_no_hourly_file_are_fetched_and_earlier_years_are_not_asked_for(tmp_path):
+    rows = [MeanRow("44007", 2024, 1, 2, 41.0), MeanRow("44007", 2025, 1, 2, 41.0)]  # the station's first year with data is 2024
+    ndbc = Fake({("44007", 2024): [(utc(2024, 3, 1, 15), 40.0)], ("44007", 2025): [(utc(2025, 3, 1, 5), 41.0)], ("44007", 2026): h(2026)})
+    cps = Fake({("8447930", 2026): h(2026)})
+    _, data = run(tmp_path, ndbc, cps, rows=rows, with_hourly=False)
+    assert hourly.read_hourly(hourly.hourly_path(data, "t", "44007", "water_temp", 2024))[59 * 24 + 15] == 40.0
+    assert hourly.read_hourly(hourly.hourly_path(data, "t", "44007", "water_temp", 2025))[59 * 24 + 5] == 41.0
     assert hourly.read_hourly(hourly.hourly_path(data, "t", "44007", "water_temp", 2026)) is not None
-    assert not old.exists()  # older than the window
-    assert hourly.read_hourly(hourly.hourly_path(data, "t", "44007", "water_temp", 2024)) is None  # outside the window
+    assert ("44007", 2023) not in ndbc.calls and ("44007", 2020) not in ndbc.calls  # before the station's first year
 
 
 def test_a_station_that_does_not_measure_a_feature_gets_no_hourly_file(tmp_path):

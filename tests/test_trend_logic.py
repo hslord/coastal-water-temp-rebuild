@@ -4,13 +4,12 @@ import shutil
 import subprocess
 from pathlib import Path
 
-import pandas as pd
 import pytest
 
 LOGIC = Path(__file__).parent.parent / "src" / "coastal_water_temp" / "static" / "trend_logic.js"
 pytestmark = pytest.mark.skipif(shutil.which("osascript") is None, reason="needs osascript (macOS) to run JavaScript")
 
-SETTINGS = {"year": 2026, "fromYear": None, "toYear": None, "smoothDays": 1}
+SETTINGS = {"year": 2026, "compareYear": None, "fromYear": None, "toYear": None, "anomaly": False}
 
 
 def run_js(expression):
@@ -36,68 +35,77 @@ def make_stats(years):
     return {name: {str(y): flat(float(v[i])) for y, v in years.items()} for i, name in ((0, "min"), (1, "mean"), (2, "max"))}
 
 
-def by_key(result):
-    return {line["key"]: line for line in result["lines"]}
+# means 3, 4, 5, 6, 7 (average 5; middle half 4 to 6), lows 0 to 3, highs 8 to 12; 2026 is the selected year
+STATS = make_stats({2020: (1, 5, 9), 2021: (0, 4, 12), 2022: (2, 6, 8), 2023: (1, 3, 10), 2024: (3, 7, 11), 2026: (3, 8, 10)})
 
 
-STATS = make_stats({2020: (1, 5, 9), 2021: (0, 4, 12), 2022: (2, 6, 8), 2026: (3, 7, 10)})
-
-
-def test_selected_year_gives_a_daily_high_mean_and_low_line():
+def test_selected_year_is_one_line_with_a_daily_low_to_high_ribbon():
     r = chart(STATS)
-    lines = by_key(r)
-    assert [lines[k]["values"][0] for k in ("max", "mean", "min")] == [10.0, 7.0, 3.0]
-    assert lines["max"]["label"] == "2026 daily high" and lines["min"]["label"] == "2026 daily low"
-    assert lines["mean"]["label"] == "2026 daily mean"
+    assert [(l["series"], l["key"], l["label"]) for l in r["lines"]] == [("a", "mean", "2026 daily mean")]
+    assert r["lines"][0]["values"][0] == 8.0
+    assert len(r["ribbons"]) == 1 and r["ribbons"][0]["label"] == "2026 daily low to high"
+    assert r["ribbons"][0]["low"][0] == 3.0 and r["ribbons"][0]["high"][0] == 10.0
 
 
-def test_gray_band_is_the_lowest_daily_low_and_highest_daily_high_over_all_years_by_default():
-    r = chart(STATS)
-    assert r["range"]["low"][100] == 0.0 and r["range"]["high"][100] == 12.0  # 2021 has the lowest low and the highest high
-    assert r["range"]["label"] == "All years 2020-2026: lowest daily low to highest daily high"
+def test_normal_typical_range_and_extremes_come_from_the_years_in_the_range():
+    r = chart(STATS)  # all six years, including the selected one
+    assert r["average"]["values"][100] == pytest.approx((5 + 4 + 6 + 3 + 7 + 8) / 6)
+    assert r["typical"]["low"][100] == pytest.approx(4.25) and r["typical"]["high"][100] == pytest.approx(6.75)  # 25th and 75th percentile of 3,4,5,6,7,8
+    assert r["extremes"]["low"][100] == 0.0 and r["extremes"]["high"][100] == 12.0
+    assert r["extremes"]["label"] == "Lowest daily low to highest daily high, 2020-2026"
+    assert r["average"]["label"] == "Normal (average, 2020-2026)"
 
 
-def test_band_follows_the_chosen_range_of_years_and_the_selected_year_can_be_outside_it():
-    r = chart(STATS, fromYear=2022, toYear=2022)
-    assert r["range"]["low"][0] == 2.0 and r["range"]["high"][0] == 8.0
-    assert r["range"]["label"] == "All years 2022-2022: lowest daily low to highest daily high"
-    assert by_key(r)["mean"]["values"][0] == 7.0  # 2026 is still drawn
+def test_range_of_years_changes_the_normal_and_the_bands_not_the_selected_year():
+    r = chart(STATS, fromYear=2020, toYear=2024)
+    assert r["average"]["values"][0] == pytest.approx(5.0) and r["typical"]["low"][0] == pytest.approx(4.0) and r["typical"]["high"][0] == pytest.approx(6.0)
+    assert r["extremes"]["label"].endswith("2020-2024") and r["lines"][0]["values"][0] == 8.0
 
 
-def test_range_with_no_years_has_no_band_and_a_note():
-    r = chart(STATS, fromYear=2030, toYear=2031)
-    assert r["range"] is None and r["notes"] and by_key(r)
+def test_a_day_needs_three_years_for_a_typical_range():
+    two = make_stats({2020: (1, 5, 9), 2021: (0, 4, 12), 2026: (3, 8, 10)})
+    r = chart(two, fromYear=2020, toYear=2021)
+    assert r["typical"]["low"][0] is None and r["average"]["values"][0] == 4.5 and r["extremes"]["high"][0] == 12.0
 
 
-def test_selected_year_without_data_is_noted_and_has_no_lines():
+def test_difference_from_normal_subtracts_the_normal_from_everything():
+    r = chart(STATS, fromYear=2020, toYear=2024, anomaly=True)  # normal 5.0
+    assert r["anomaly"] is True
+    assert r["lines"][0]["values"][0] == 3.0                       # 8 - 5
+    assert r["ribbons"][0]["low"][0] == -2.0 and r["ribbons"][0]["high"][0] == 5.0
+    assert r["average"]["values"][0] == 0.0
+    assert r["typical"]["low"][0] == -1.0 and r["typical"]["high"][0] == 1.0
+    assert r["extremes"]["low"][0] == -5.0 and r["extremes"]["high"][0] == 7.0
+
+
+def test_difference_from_normal_with_no_years_in_range_falls_back_to_values_with_a_note():
+    r = chart(STATS, fromYear=2030, toYear=2031, anomaly=True)
+    assert r["anomaly"] is False and r["average"] is None and r["typical"] is None and r["extremes"] is None
+    assert r["lines"][0]["values"][0] == 8.0 and len(r["notes"]) == 2
+
+
+def test_compare_year_adds_a_second_line_and_ribbon_marked_as_series_b():
+    r = chart(STATS, compareYear=2020)
+    assert [(l["series"], l["label"]) for l in r["lines"]] == [("a", "2026 daily mean"), ("b", "2020 daily mean")]
+    assert [x["series"] for x in r["ribbons"]] == ["a", "b"] and r["ribbons"][1]["high"][0] == 9.0
+
+
+def test_selected_year_without_data_is_noted_and_has_no_line_but_the_bands_remain():
     r = chart(STATS, year=1999)
-    assert r["lines"] == [] and "No data for 1999." in r["notes"]
-    assert r["range"] is not None
+    assert r["lines"] == [] and r["ribbons"] == [] and "No data for 1999." in r["notes"]
+    assert r["typical"] is not None and r["extremes"] is not None
+
+
+def test_compare_year_without_data_is_noted():
+    r = chart(STATS, compareYear=1999)
+    assert len(r["lines"]) == 1 and "No data for 1999." in r["notes"]
 
 
 def test_partial_year_says_how_far_it_goes_and_is_noted_when_gappy():
     partial = {name: {"2026": [1.0] * 10 + [None] * 100 + [2.0] * 100 + [None] * 155} for name in ("mean", "min", "max")}
     r = chart(partial)
-    assert by_key(r)["mean"]["label"] == "2026 daily mean (through Jul 29)"
+    assert r["lines"][0]["label"] == "2026 daily mean (through Jul 29)"
     assert any(n.startswith("2026: data for 110 of the 210 days") for n in r["notes"])
-
-
-def test_smoothing_applies_to_the_year_lines_but_not_to_the_band():
-    spiky = {"mean": {"2026": [0.0, 10.0] * 182 + [0.0], "2025": flat(5.0)},
-             "min": {"2026": flat(0.0), "2025": [0.0, 10.0] * 182 + [0.0]},
-             "max": {"2026": [0.0, 10.0] * 182 + [0.0], "2025": [0.0, 10.0] * 182 + [0.0]}}
-    raw = chart(spiky)
-    smooth = chart(spiky, smoothDays=3)
-    assert by_key(raw)["mean"]["values"][1] == 10.0 and by_key(smooth)["mean"]["values"][1] == pytest.approx(10 / 3)
-    assert smooth["range"]["high"] == raw["range"]["high"]
-
-
-def test_smoothing_matches_a_pandas_centered_rolling_mean_with_gaps():
-    values = [1.0, 2.0, None, 8.0, 3.0, None, None, 6.0, 7.0, 2.0]
-    for days in (3, 5, 7):
-        got = run_js(f"TrendLogic.smooth({json.dumps(values)}, {days})")
-        want = pd.Series(values, dtype="float").rolling(days, center=True, min_periods=1).mean()
-        assert [None if v is None else pytest.approx(v) for v in got] == [None if pd.isna(v) else pytest.approx(v) for v in want]
 
 
 def test_date_labels():
@@ -105,37 +113,44 @@ def test_date_labels():
         "Jan 1", "Feb 1", "Mar 1", "Dec 31"]
 
 
-# ---- compare year, hourly values and the time span
-
-def test_compare_year_adds_a_second_set_of_three_lines_marked_as_series_b():
-    r = chart(STATS, compareYear=2020)
-    lines = r["lines"]
-    assert [(l["series"], l["key"]) for l in lines] == [("a", "max"), ("a", "mean"), ("a", "min"), ("b", "max"), ("b", "mean"), ("b", "min")]
-    assert lines[4]["label"] == "2020 daily mean" and lines[4]["values"][0] == 5.0
-
-
-def test_compare_year_without_data_is_noted():
-    r = chart(STATS, compareYear=1999)
-    assert len(r["lines"]) == 3 and "No data for 1999." in r["notes"]
-
-
 def hourly_chart(stats, a, b, **override):
+    day = override.pop("day", None)
     s = {**SETTINGS, **override}
-    return run_js(f"TrendLogic.hourlyChart({json.dumps(stats)}, {json.dumps(a)}, {json.dumps(b)}, {json.dumps(s)})")
+    return run_js(f"TrendLogic.hourlyChart({json.dumps(stats)}, {json.dumps(a)}, {json.dumps(b)}, {json.dumps(s)}, {json.dumps(day)})")
 
 
-def test_hourly_chart_has_one_line_per_year_over_the_daily_band_repeated_for_each_hour():
+def test_hourly_chart_has_one_line_per_year_over_the_bands_repeated_for_each_hour():
     a = [float(i) for i in range(8760)]
     r = hourly_chart(STATS, a, None)
-    assert [(l["series"], l["key"], l["label"]) for l in r["lines"]] == [("a", "hourly", "2026 hourly")]
-    assert len(r["range"]["low"]) == 8760 and r["range"]["low"][0] == 0.0 and r["range"]["high"][8759] == 12.0
-    r2 = hourly_chart(STATS, a, a, compareYear=2025)
-    assert [l["series"] for l in r2["lines"]] == ["a", "b"] and r2["lines"][1]["label"] == "2025 hourly"
+    assert [(l["series"], l["key"], l["label"]) for l in r["lines"]] == [("a", "hourly", "2026 hourly")] and r["ribbons"] == []
+    assert len(r["extremes"]["low"]) == 8760 and r["extremes"]["low"][0] == 0.0 and r["extremes"]["high"][8759] == 12.0
+    assert r["average"]["values"][5000] == pytest.approx(r["average"]["values"][0])  # the same on every day of this flat data
+    r2 = hourly_chart(STATS, a, a, compareYear=2024)
+    assert [l["series"] for l in r2["lines"]] == ["a", "b"] and r2["lines"][1]["label"] == "2024 hourly"
 
 
 def test_hourly_chart_notes_a_year_with_no_hourly_file():
-    r = hourly_chart(STATS, None, None, compareYear=2025)
-    assert r["lines"] == [] and r["notes"] == ["No hourly data for 2026.", "No hourly data for 2025."]
+    r = hourly_chart(STATS, None, None, compareYear=2024)
+    assert r["lines"] == [] and r["notes"] == ["No hourly data for 2026.", "No hourly data for 2024."]
+
+
+def test_hourly_bands_follow_the_local_day_index_when_one_is_given():
+    stats = make_stats({y: (3, 7, 10) for y in (2022, 2023, 2024, 2026)})
+    stats["min"]["2024"][0] = 1.0   # local Jan 1 has a lower low than the other days
+    day = [-1] * 5 + [0] * 24 + [1] * 24 + [-1] * (8760 - 53)  # a stand-in for localHours(...).day
+    r = hourly_chart(stats, None, None, day=day)
+    low = r["extremes"]["low"]
+    assert low[4] is None and low[5] == 1.0 and low[28] == 1.0 and low[29] == 3.0
+
+
+def test_hourly_difference_from_normal_subtracts_the_days_normal_from_each_hour():
+    stats = make_stats({y: (3, 5, 10) for y in (2022, 2023, 2024)})
+    stats["mean"]["2026"] = flat(5.0); stats["min"]["2026"] = flat(3.0); stats["max"]["2026"] = flat(10.0)
+    values = [5.0] * 8760
+    values[10] = 9.0
+    r = hourly_chart(stats, values, None, anomaly=True, fromYear=2022, toYear=2024)
+    assert r["anomaly"] is True and r["lines"][0]["values"][10] == 4.0 and r["lines"][0]["values"][11] == 0.0
+    assert r["average"]["values"][10] == 0.0
 
 
 def test_auto_resolution_is_hourly_under_the_set_number_of_weeks_and_daily_otherwise():
@@ -190,10 +205,43 @@ def test_local_hours_follow_that_years_daylight_saving_dates():
     assert lh["x"][j] == "2001-11-02T01:00:00" and lh["x"][j + 1] == "2001-11-02T01:00:00"
 
 
-def test_hourly_band_is_repeated_over_local_days_not_utc_days():
-    stats = make_stats({2026: (3, 7, 10)})
-    stats["min"]["2026"][0] = 1.0   # local Jan 1 has a different low than the other days
-    day = [-1] * 5 + [0] * 24 + [1] * 24 + [-1] * (8760 - 53)  # a stand-in for localHours(...).day
-    r = run_js(f"TrendLogic.hourlyChart({json.dumps(stats)}, null, null, {json.dumps(SETTINGS)}, {json.dumps(day)})")
-    assert r["range"]["low"][4] is None and r["range"]["low"][5] == 1.0 and r["range"]["low"][28] == 1.0
-    assert r["range"]["low"][29] == 3.0
+# ---- hourly bands from the hourly statistics
+
+def hstats(avg=5.0, p25=4.0, p75=6.0, lo=1.0, hi=12.0, years=(1990, 2025)):
+    return {"years": list(years), "avg": [avg] * 8760, "p25": [p25] * 8760, "p75": [p75] * 8760, "min": [lo] * 8760, "max": [hi] * 8760}
+
+
+def hourly_chart_with_stats(stats, a, b, h, **override):
+    s = {**SETTINGS, **override}
+    return run_js(f"TrendLogic.hourlyChart({json.dumps(stats)}, {json.dumps(a)}, {json.dumps(b)}, {json.dumps(s)}, null, {json.dumps(h)})")
+
+
+def test_hourly_chart_uses_the_hourly_statistics_for_the_normal_and_bands_when_given():
+    h = hstats()
+    h["avg"][7] = 9.0
+    r = hourly_chart_with_stats(STATS, [5.0] * 8760, None, h)
+    assert r["average"]["values"][7] == 9.0 and r["average"]["label"] == "Normal (average for each hour, 1990-2025)"
+    assert r["typical"]["low"][0] == 4.0 and r["extremes"]["high"][0] == 12.0
+    assert r["extremes"]["years"] == [1990, 2025] and r["lines"][0]["values"][0] == 5.0
+
+
+def test_hourly_difference_from_normal_uses_the_hours_own_normal():
+    h = hstats()
+    h["avg"][7] = 9.0
+    values = [6.0] * 8760
+    r = hourly_chart_with_stats(STATS, values, None, h, anomaly=True)
+    assert r["lines"][0]["values"][0] == 1.0 and r["lines"][0]["values"][7] == -3.0
+    assert r["average"]["values"][7] == 0.0 and r["typical"]["low"][0] == -1.0 and r["extremes"]["low"][0] == -4.0
+
+
+def test_hours_with_no_statistics_have_no_bands_or_difference():
+    h = hstats()
+    h["avg"][3] = None
+    r = hourly_chart_with_stats(STATS, [6.0] * 8760, None, h, anomaly=True)
+    assert r["lines"][0]["values"][3] is None and r["lines"][0]["values"][4] == 1.0
+
+
+def test_the_from_and_to_years_do_not_apply_to_the_hourly_statistics_and_the_page_says_so():
+    r = hourly_chart_with_stats(STATS, [6.0] * 8760, None, hstats(), fromYear=2020, toYear=2022)
+    assert any("use all years" in n for n in r["notes"])
+    assert r["extremes"]["years"] == [1990, 2025]

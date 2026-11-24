@@ -66,11 +66,15 @@ overlap_days = 7
 water_level_recheck_days = 60
 
 [hourly]
-# Hourly values are stored (data/hourly/) and shown on the map page for this many calendar years: the
-# current year and the ones before it. Older years have daily values only.
-years = 3
+# Hourly values are stored (data/hourly/) for every year with data. The monthly job also calculates, from
+# the completed years, the normal, typical range and extremes for each hour of the year (data/hourly_stats/):
+# for each hour it pools the same hour of the day over this many days either side, across all years.
+stats_pool_days = 3
+# A pooled hour needs at least this many values for its statistics to be shown.
+stats_min_values = 30
 # On the map page, "Auto" resolution shows hourly values when the visible time span is shorter than
-# this many weeks (and the year has hourly data), and daily values otherwise. Changeable on the page.
+# this many weeks (and the year has hourly data), and daily values otherwise. The page shows the number
+# in the Values menu.
 auto_weeks = 4
 
 [site]

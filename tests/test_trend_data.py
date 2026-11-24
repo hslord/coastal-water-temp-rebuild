@@ -1,13 +1,11 @@
 import json
-from datetime import UTC, date, datetime
+from datetime import date
 
 from helpers import SETTINGS
 
 from coastal_water_temp import daily, hourly, trend_data
 from coastal_water_temp.daily import DailyRow
 from coastal_water_temp.regions import load_region
-
-NOW = datetime(2026, 11, 24, tzinfo=UTC)
 
 
 def test_day_index_is_the_same_in_leap_and_normal_years_and_skips_feb_29():
@@ -33,7 +31,7 @@ def test_write_trend_data_writes_one_file_per_station_and_feature_with_data(tmp_
     daily.write_daily(daily.daily_path(data, region.id, "wind"), [DailyRow("8447930", date(2024, 1, 2), 3, 7.5, 7.5, 7.5)])
     daily.write_daily(daily.daily_path(data, region.id, "water_temp"),
                       [DailyRow("8447930", date(2024, 1, 2), 3, 41.0, 41.0, 41.0), DailyRow("9999999", date(2024, 1, 2), 3, 1.0, 1.0, 1.0)])
-    available = trend_data.write_trend_data(tmp_path / "site", data, region, SETTINGS, NOW)
+    available = trend_data.write_trend_data(tmp_path / "site", data, region, SETTINGS)
     folder = tmp_path / "site" / "data" / region.id
     assert available == {"8447930": {"features": ["water_temp", "wind"], "hourly": {}}} and sorted(p.name for p in folder.iterdir()) == ["8447930_water_temp.json", "8447930_wind.json"]  # 9999999 is not in the region
     wind = json.loads((folder / "8447930_wind.json").read_text())
@@ -64,7 +62,7 @@ def _read(tmp_path, region, feature):
 
 def test_each_feature_is_screened_with_its_own_gap(tmp_path):
     region, data = _outlier_region_and_data(tmp_path, ("water_temp", "wind"))
-    trend_data.write_trend_data(tmp_path / "site", data, region, SETTINGS, NOW)
+    trend_data.write_trend_data(tmp_path / "site", data, region, SETTINGS)
     i = trend_data.day_index(date(2012, 6, 1))
     water, wind = _read(tmp_path, region, "water_temp"), _read(tmp_path, region, "wind")
     assert SETTINGS.screening_daily_max_gap["water_temp"] == 15.0 and SETTINGS.screening_daily_max_gap["wind"] == 45.0
@@ -76,7 +74,7 @@ def test_a_feature_without_a_gap_is_not_screened(tmp_path):
     import dataclasses
     region, data = _outlier_region_and_data(tmp_path, ("water_temp",))
     settings = dataclasses.replace(SETTINGS, screening_daily_max_gap={})
-    trend_data.write_trend_data(tmp_path / "site", data, region, settings, NOW)
+    trend_data.write_trend_data(tmp_path / "site", data, region, settings)
     i = trend_data.day_index(date(2012, 6, 1))
     water = _read(tmp_path, region, "water_temp")
     assert water["min"]["2012"][i] == 40.0 and water["max"]["2012"][i] == 100.0
@@ -99,14 +97,14 @@ def _hourly_setup(tmp_path):
     return region, data
 
 
-def test_hourly_files_are_copied_to_the_site_and_listed_by_year(tmp_path):
+def test_every_hourly_file_is_copied_to_the_site_and_listed_by_year(tmp_path):
     region, data = _hourly_setup(tmp_path)
-    for year in (2023, 2024, 2025, 2026):  # 2023 is older than the 3-year window for 2026
+    for year in (2019, 2023, 2025):
         hourly.write_hourly(hourly.hourly_path(data, region.id, "8447930", "water_temp", year), year, [70.0] * hourly.HOURS)
-    available = trend_data.write_trend_data(tmp_path / "site", data, region, SETTINGS, NOW)
-    assert available["8447930"]["hourly"] == {"water_temp": [2024, 2025, 2026]}
+    available = trend_data.write_trend_data(tmp_path / "site", data, region, SETTINGS)
+    assert available["8447930"]["hourly"] == {"water_temp": [2019, 2023, 2025]}
     folder = tmp_path / "site" / "data" / region.id / "hourly"
-    assert sorted(p.name for p in folder.iterdir()) == [f"8447930_water_temp_{y}.json" for y in (2024, 2025, 2026)]
+    assert sorted(p.name for p in folder.iterdir()) == [f"8447930_water_temp_{y}.json" for y in (2019, 2023, 2025)]
 
 
 def test_hourly_values_beyond_the_daily_low_or_high_by_the_gap_are_left_out_of_the_site_copy_only(tmp_path):
@@ -118,7 +116,7 @@ def test_hourly_values_beyond_the_daily_low_or_high_by_the_gap_are_left_out_of_t
     values[june1 + 2] = 52.9       # more than 15 below the median daily low of 68: left out
     values[june1 + 3] = 83.9       # 11.9 above: kept
     hourly.write_hourly(hourly.hourly_path(data, region.id, "8447930", "water_temp", 2025), 2025, values)
-    trend_data.write_trend_data(tmp_path / "site", data, region, SETTINGS, NOW)
+    trend_data.write_trend_data(tmp_path / "site", data, region, SETTINGS)
     site = json.loads((tmp_path / "site" / "data" / region.id / "hourly" / "8447930_water_temp_2025.json").read_text())["values"]
     assert site[june1:june1 + 4] == [71.0, None, None, 83.9]
     assert hourly.read_hourly(hourly.hourly_path(data, region.id, "8447930", "water_temp", 2025))[june1 + 1] == 87.0  # stored file unchanged
@@ -142,3 +140,13 @@ def test_spike_rule_needs_both_neighbours_and_a_big_enough_difference():
 def test_both_rules_can_be_off_and_values_pass_through():
     values = [50.0, 90.0, 50.0]
     assert trend_data.screen_hourly(values, "A", {}, None, None) == values
+
+
+def test_hourly_statistics_are_copied_to_the_site_and_listed(tmp_path):
+    region, data = _hourly_setup(tmp_path)
+    stats = data / "hourly_stats" / region.id
+    stats.mkdir(parents=True)
+    (stats / "8447930_water_temp.json").write_text('{"endYear":2025,"years":[2010,2019],"avg":[]}')
+    available = trend_data.write_trend_data(tmp_path / "site", data, region, SETTINGS)
+    assert available["8447930"]["hourlyStats"] == ["water_temp"]
+    assert (tmp_path / "site" / "data" / region.id / "hourly_stats" / "8447930_water_temp.json").read_text() == '{"endYear":2025,"years":[2010,2019],"avg":[]}'

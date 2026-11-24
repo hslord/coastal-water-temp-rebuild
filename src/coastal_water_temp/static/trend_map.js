@@ -1,26 +1,28 @@
 // Map page: station markers on a Leaflet map; a click opens a large pop-up with the four charts (Plotly)
-// and the settings. Each chart shows a year's daily high, mean and low (or its hourly values when zoomed
-// in) over a gray band of the lowest and highest value ever recorded on each day, optionally with a
-// second year. What to draw: trend_logic.js. Page data: window.MAP_PAGE.
+// and the settings. Each chart shows a year as one line (its daily mean, or its hourly values when zoomed
+// in) with a ribbon from its daily low to its daily high, over the normal (average) for each day, a darker
+// band for the typical range and a lighter band for the extremes; optionally a second year, or everything
+// as the difference from normal. What to draw: trend_logic.js. Page data: window.MAP_PAGE.
 (function () {
   "use strict";
-  var PAGE = window.MAP_PAGE;  // {regionId, timezone, autoWeeks, stations: [{id, name, source, lat, lon, url, features, hourly}]}
+  var PAGE = window.MAP_PAGE;  // {regionId, timezone, autoWeeks, stations: [{id, name, source, lat, lon, url, features, hourly, hourlyStats}]}
   var FEATURES = [
     {key: "water_temp", title: "Water temperature"},
     {key: "air_temp", title: "Air temperature"},
     {key: "wind", title: "Wind speed"},
     {key: "water_level", title: "Water level (observed)"}
   ];
-  // The selected year is blue and the compare year orange. A year's daily high, mean and low share
-  // one colour: the mean is thick, the high dashed and the low dotted.
+  // The selected year is blue and the compare year orange: a solid line for the daily mean (or the hourly
+  // values) and a tint of the same colour for its daily low to high. Bands and the normal line are gray.
   var COLORS = {a: "#2a78d6", b: "#eb6834"};
-  var STYLES = {
-    max: {dash: "dash", width: 1.5},
-    mean: {dash: "solid", width: 3},
-    min: {dash: "dot", width: 1.5},
-    hourly: {dash: "solid", width: 1.8}
-  };
-  var RANGE_FILL = "#dcdbd6";
+  var LINE_WIDTH = {mean: 2.6, hourly: 1.8};
+  var TYPICAL_FILL = "#c9c7c0";   // the middle half of years
+  var EXTREMES_FILL = "#e8e7e2";  // the lowest low to the highest high ever recorded
+  var NORMAL_COLOR = "#6b6a66";
+  function tint(hex, alpha) {
+    var n = parseInt(hex.slice(1), 16);
+    return "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + alpha + ")";
+  }
   // The region's time zone as a short label such as "ET", for the hourly axis
   var TZ_LABEL = (function () {
     try {
@@ -77,9 +79,9 @@
       year: parseInt(el("year").value, 10) || currentYear,
       compareYear: intOrNull("compare-year"),
       fromYear: intOrNull("from-year"), toYear: intOrNull("to-year"),
-      smoothDays: parseInt(el("smooth").value, 10) || 1,
+      anomaly: el("show").value === "anomaly",
       mode: el("resolution").value,
-      autoWeeks: parseInt(el("auto-weeks").value, 10) || PAGE.autoWeeks
+      autoWeeks: PAGE.autoWeeks
     };
   }
 
@@ -103,13 +105,13 @@
       draw();
     });
   });
-  ["year", "compare-year", "from-year", "to-year", "smooth", "resolution", "auto-weeks"].forEach(function (id) {
+  ["year", "compare-year", "from-year", "to-year", "show", "resolution"].forEach(function (id) {
     el(id).addEventListener("input", draw);
     el(id).addEventListener("change", draw);
   });
   el("reset").addEventListener("click", function () {
     el("year").value = currentYear; el("compare-year").value = ""; el("from-year").value = ""; el("to-year").value = "";
-    el("smooth").value = 1; el("resolution").value = "auto"; el("auto-weeks").value = PAGE.autoWeeks;
+    el("show").value = "values"; el("resolution").value = "auto";
     el("span").value = "year"; el("start-month").value = 1; el("start-day").value = 1;
     applySpanControls();
     draw();
@@ -149,6 +151,10 @@
     return cache[path];
   }
   function load(station, feature) { return getJson("data/" + PAGE.regionId + "/" + station + "_" + feature + ".json"); }
+  function loadHourlyStats(station, feature) {  // the hourly normal, typical range and extremes, or null when there is none
+    if ((current.hourlyStats || []).indexOf(feature) < 0) return Promise.resolve(null);
+    return getJson("data/" + PAGE.regionId + "/hourly_stats/" + station + "_" + feature + ".json").catch(function () { return null; });
+  }
   function loadHourly(station, feature, year) {  // the year's 8760 hourly values, or null when there is no hourly file
     if (year === null || (current.hourly[feature] || []).indexOf(year) < 0) return Promise.resolve(null);
     return getJson("data/" + PAGE.regionId + "/hourly/" + station + "_" + feature + "_" + year + ".json")
@@ -156,14 +162,6 @@
   }
 
   // ---- charts
-  function seriesTraces(lines, xs, from, to, perDay) {
-    return lines.map(function (l) {
-      var st = STYLES[l.key];
-      return {x: xs, y: l.values.slice(from, to), mode: "lines", name: l.label, connectgaps: false,
-              line: {color: COLORS[l.series], dash: st.dash, width: st.width}};
-    });
-  }
-
   function drawFeature(feature, data, hourlyData, s, hourlyWanted) {
     var node = el("chart-" + feature.key), notes = el("notes-" + feature.key);
     if (!data) {
@@ -177,9 +175,9 @@
     // In hourly view the stored UTC hours are shown at local clock times (each year on its own daylight saving dates)
     var localA = hourly ? TrendLogic.localHours(s.year, PAGE.timezone) : null;
     var localB = hourly && s.compareYear !== null ? TrendLogic.localHours(s.compareYear, PAGE.timezone) : null;
-    var r = hourly ? TrendLogic.hourlyChart(data.stats, hourlyData.a, hourlyData.b, s, localA.day) : TrendLogic.chart(data.stats, s);
+    var r = hourly ? TrendLogic.hourlyChart(data.stats, hourlyData.a, hourlyData.b, s, localA.day, hourlyData.stats) : TrendLogic.chart(data.stats, s);
     var perDay = hourly ? 24 : 1;
-    var length = r.lines.length ? r.lines[0].values.length : (r.range ? r.range.low.length : 0);
+    var length = r.lines.length ? r.lines[0].values.length : (r.extremes ? r.extremes.low.length : (r.ribbons.length ? r.ribbons[0].low.length : 0));
     var ix = TrendLogic.indexRange(view, perDay, length);
     var xs = hourly ? null : TrendLogic.xValues(ix[0], ix[1], perDay);
     // x and y of the hours (or days) in view; an hour with no local time on this axis is left out
@@ -194,16 +192,47 @@
       return out;
     }
     var traces = [];
-    if (r.range) {  // the gray band first, so the lines sit on top of it
-      var low = xy(r.range.low, localA), high = xy(r.range.high, localA);
-      traces.push({x: low.x, y: low.y, mode: "lines", line: {width: 0}, hoverinfo: "skip", showlegend: false});
-      traces.push({x: high.x, y: high.y, mode: "lines", line: {width: 0}, fill: "tonexty", fillcolor: RANGE_FILL,
-                   name: r.range.label, hoverinfo: "skip"});
+    // A shaded area between two arrays, drawn as one filled shape per run of days (or hours) that have
+    // both values, so a gap in the data stays empty. Needs no hover of its own.
+    function area(low, high, name, fill, local) {
+      var l = xy(low, local), h = xy(high, local), x = [], y = [], run = [];
+      function close() {
+        if (run.length) {
+          run.forEach(function (i) { x.push(l.x[i]); y.push(h.y[i]); });
+          run.slice().reverse().forEach(function (i) { x.push(l.x[i]); y.push(l.y[i]); });
+          x.push(null); y.push(null);
+        }
+        run = [];
+      }
+      for (var i = 0; i < l.x.length; i++) {
+        if (l.y[i] === null || h.y[i] === null) close(); else run.push(i);
+      }
+      close();
+      traces.push({x: x, y: y, mode: "lines", line: {width: 0}, fill: "toself", fillcolor: fill, name: name, hoverinfo: "skip"});
     }
-    r.lines.forEach(function (l) {
-      var st = STYLES[l.key], p = xy(l.values, l.series === "b" ? localB : localA);
-      traces.push({x: p.x, y: p.y, mode: "lines", name: l.label, connectgaps: false, hovertemplate: "%{y:.1f} " + data.unit,
-                   line: {color: COLORS[l.series], dash: st.dash, width: st.width}});
+    function band(low, high, name, fill) { area(low, high, name, fill, localA); }
+    if (r.extremes) band(r.extremes.low, r.extremes.high, r.extremes.label, EXTREMES_FILL);  // lightest band first
+    if (r.typical) band(r.typical.low, r.typical.high, r.typical.label, TYPICAL_FILL);
+    if (r.average) {
+      var av = xy(r.average.values, localA);
+      traces.push({x: av.x, y: av.y, mode: "lines", name: r.average.label, connectgaps: false, hovertemplate: "%{y:.1f} " + data.unit,
+                   line: {color: NORMAL_COLOR, width: 1.5}});
+    }
+    ["a", "b"].forEach(function (series) {
+      r.ribbons.filter(function (x) { return x.series === series; }).forEach(function (rb) {  // a year's daily low to high
+        area(rb.low, rb.high, rb.label, tint(COLORS[series], 0.22), null);
+        // invisible lines so the hover shows the day's low and high
+        [[rb.low, "low"], [rb.high, "high"]].forEach(function (c) {
+          var p = xy(c[0], null);
+          traces.push({x: p.x, y: p.y, mode: "lines", line: {width: 0}, showlegend: false, name: rb.label.replace("low to high", c[1]),
+                       hovertemplate: "%{y:.1f} " + data.unit});
+        });
+      });
+      r.lines.filter(function (x) { return x.series === series; }).forEach(function (l) {
+        var p = xy(l.values, series === "b" ? localB : localA);
+        traces.push({x: p.x, y: p.y, mode: "lines", name: l.label, connectgaps: false, hovertemplate: "%{y:.1f} " + data.unit,
+                     line: {color: COLORS[series], width: LINE_WIDTH[l.key]}});
+      });
     });
     var fullYear = view.end - view.start >= TrendLogic.DAYS;
     var layout = {
@@ -214,7 +243,8 @@
               tickformatstops: [{dtickrange: [null, 172800000], value: "%b %d\n%H:%M"}, {dtickrange: [172800000, 5184000000], value: "%b %d"},
                                 {dtickrange: [5184000000, null], value: "%b"}],
               hoverformat: hourly ? "%b %d %H:00" : "%b %d", showgrid: false},
-      yaxis: {title: {text: data.unit + (!hourly && s.smoothDays > 1 ? ", " + s.smoothDays + "-day average" : "")}, gridcolor: "#e6e5e1", zeroline: false},
+      yaxis: {title: {text: (r.anomaly ? "Difference from normal (" + data.unit.split(" ")[0] + ")" : data.unit)},
+              gridcolor: "#e6e5e1", zeroline: false},
       showlegend: false, hovermode: "x unified", dragmode: "zoom", paper_bgcolor: "#ffffff", plot_bgcolor: "#ffffff"
     };
     Plotly.react(node, traces, layout, {responsive: true, displaylogo: false, displayModeBar: false, doubleClick: "reset"});
@@ -229,23 +259,25 @@
     return hourly ? "hourly" : "daily";
   }
 
-  // One legend for all four charts: colour = year, line style = daily high / mean / low, gray = the band
-  function line(color, dash, width) {
-    return "<svg width=\"34\" height=\"10\" aria-hidden=\"true\"><line x1=\"0\" y1=\"5\" x2=\"34\" y2=\"5\" stroke=\"" + color +
-           "\" stroke-width=\"" + width + "\"" + (dash ? " stroke-dasharray=\"" + dash + "\"" : "") + "/></svg>";
+  // One legend for all four charts: colour = year (line = daily mean or hourly values, tint = daily low to
+  // high), and gray for the normal line, the typical range and the extremes
+  function swatch(color, ribbon, width) {
+    return "<svg width=\"34\" height=\"14\" aria-hidden=\"true\">" +
+           (ribbon ? "<rect x=\"0\" y=\"1\" width=\"34\" height=\"12\" fill=\"" + tint(color, 0.22) + "\"/>" : "") +
+           "<line x1=\"0\" y1=\"7\" x2=\"34\" y2=\"7\" stroke=\"" + color + "\" stroke-width=\"" + width + "\"/></svg>";
   }
+  function box(fill) { return "<svg width=\"22\" height=\"12\" aria-hidden=\"true\"><rect width=\"22\" height=\"12\" fill=\"" + fill + "\"/></svg>"; }
   function legendHtml(s, modes) {
-    var ink = "#52514e", out = [];
-    out.push("<span class=\"item\">" + line(COLORS.a, "", 3) + s.year + "</span>");
-    if (s.compareYear !== null) out.push("<span class=\"item\">" + line(COLORS.b, "", 3) + s.compareYear + "</span>");
-    if (modes.daily) {
-      out.push("<span class=\"item\">" + line(ink, "", 3) + "daily mean</span>");
-      out.push("<span class=\"item\">" + line(ink, "8 4", 1.5) + "daily high</span>");
-      out.push("<span class=\"item\">" + line(ink, "2 3", 1.5) + "daily low</span>");
-    }
-    if (modes.hourly) out.push("<span class=\"item\">" + line(ink, "", 1.8) + "hourly values</span>");
-    out.push("<span class=\"item\"><svg width=\"22\" height=\"12\" aria-hidden=\"true\"><rect width=\"22\" height=\"12\" fill=\"" + RANGE_FILL +
-             "\"/></svg>lowest daily low to highest daily high in the chosen years</span>");
+    var out = [];
+    function item(svg, text) { out.push("<span class=\"item\">" + svg + text + "</span>"); }
+    var what = modes.daily ? " (line: daily mean; tint: daily low to high)" : "";
+    item(swatch(COLORS.a, modes.daily, 2.6), s.year + (modes.hourly && !modes.daily ? " (hourly values)" : what));
+    if (s.compareYear !== null) item(swatch(COLORS.b, modes.daily, 2.6), s.compareYear);
+    if (modes.daily && modes.hourly) item("", "(hourly charts show hourly values, without the tint)");
+    item(swatch(NORMAL_COLOR, false, 1.5), "normal (average of the years chosen)");
+    item(box(TYPICAL_FILL), "typical range (middle half of years)");
+    item(box(EXTREMES_FILL), "lowest low to highest high");
+    if (s.anomaly) item("", "<b>showing the difference from normal</b>");
     el("legend").innerHTML = out.join("");
   }
 
@@ -277,9 +309,9 @@
       var s = settings();
       var hourlyWanted = TrendLogic.resolution(s.mode, view.end - view.start, s.autoWeeks) === "hourly";
       return Promise.all(FEATURES.map(function (f) {
-        if (!hourlyWanted || !datas[FEATURES.indexOf(f)]) return Promise.resolve({a: null, b: null});
-        return Promise.all([loadHourly(station, f.key, s.year), loadHourly(station, f.key, s.compareYear)])
-          .then(function (h) { return {a: h[0], b: h[1]}; });
+        if (!hourlyWanted || !datas[FEATURES.indexOf(f)]) return Promise.resolve({a: null, b: null, stats: null});
+        return Promise.all([loadHourly(station, f.key, s.year), loadHourly(station, f.key, s.compareYear), loadHourlyStats(station, f.key)])
+          .then(function (h) { return {a: h[0], b: h[1], stats: h[2]}; });
       })).then(function (hourlies) {
         if (token !== drawToken) return;
         var modes = {daily: false, hourly: false};
@@ -303,7 +335,7 @@
     history.replaceState(null, "", "#" + id + location.hash.replace(/^#[^&]*/, ""));  // a link with #<station id> opens the same station
     draw();
   }
-  el("auto-weeks").value = PAGE.autoWeeks;
+  el("auto-option").textContent = "Auto (hourly under " + PAGE.autoWeeks + " weeks)";  // the number of weeks is a setting (hourly.auto_weeks)
   el("station-select").addEventListener("change", function () { openStation(el("station-select").value); });
   el("close").addEventListener("click", function () { dialog.close(); });
   dialog.addEventListener("click", function (e) { if (e.target === dialog) dialog.close(); });  // click on the backdrop
@@ -311,7 +343,7 @@
     history.replaceState(null, "", location.pathname + location.search);
     if (lastFocus) lastFocus.focus();
   });
-  // A link can open a station with settings: page.html#8447930&year=2025&compare=2024&span=1w&month=7&day=1&values=hourly
+  // A link can open a station with settings: page.html#8447930&year=2025&compare=2024&span=1w&month=7&day=1&values=hourly&show=anomaly
   var parts = location.hash.slice(1).split("&");
   if (stationById[parts[0]]) {
     var params = {};
@@ -320,6 +352,7 @@
     if (params.month) el("start-month").value = params.month;
     if (params.day) el("start-day").value = params.day;
     if (params.values) el("resolution").value = params.values;
+    if (params.show) el("show").value = params.show;
     if (params.year) pendingYears.a = params.year;
     if (params.compare) pendingYears.b = params.compare;
     applySpanControls();

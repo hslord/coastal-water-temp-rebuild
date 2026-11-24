@@ -16,7 +16,7 @@ Daily means, per station and feature (a day is a local calendar day in the regio
 - NDBC: the realtime file (45 days, one request per buoy for all features) is added to the stored
   rows; it cannot fill a gap longer than 45 days; for a day in both, the one with more observations is kept.
 - Hourly values (data/hourly/): the hourly values fetched for the daily means are also set in the hourly
-  files of the years in the window (settings.hourly_years), replacing the hours they cover.
+  files of their years, replacing the hours they cover.
 A fetch that fails keeps the station's stored rows and adds a warning. If every fetch to a source
 fails, or a source blocks us, nothing is written and the run raises.
 """
@@ -168,13 +168,12 @@ def run(region_path, data_dir="data", site_dir="site", now=None, settings=None, 
     write_recent(recent_path, recent)
     for feature, feature_rows in daily_rows.items():
         daily.write_daily(daily.daily_path(data_dir, region.id, feature), feature_rows)
-    oldest = hourly.first_year(now, settings.hourly_years)
     for (station, feature), values in hourly_fetched.items():
-        for year in sorted({t.year for t, _ in values if t.year >= oldest}):
+        for year in sorted({t.year for t, _ in values}):
             path = hourly.hourly_path(data_dir, region.id, station, feature, year)
             hourly.write_hourly(path, year, hourly.set_values(hourly.read_hourly(path), year, values))
     write_site(site_dir, region, render_page(region, rows, end_year, recent, now, settings), settings)
-    build_map(site_dir, data_dir, region, settings, now)
+    build_map(site_dir, data_dir, region, settings)
     return warnings
 
 

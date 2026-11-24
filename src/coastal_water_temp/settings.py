@@ -23,7 +23,8 @@ class Settings:
     active_window: timedelta
     first_year: dict
     overlap_days: int
-    hourly_years: int
+    hourly_stats_pool_days: int
+    hourly_stats_min_values: int
     hourly_auto_weeks: int
     water_level_recheck_days: int
     home_region: str
@@ -54,7 +55,8 @@ def load_settings(path) -> Settings:
         active_window=timedelta(days=data["history"]["active_window_days"]),
         first_year=first_year,
         overlap_days=int(data["daily"]["overlap_days"]),
-        hourly_years=int(data["hourly"]["years"]),
+        hourly_stats_pool_days=int(data["hourly"]["stats_pool_days"]),
+        hourly_stats_min_values=int(data["hourly"]["stats_min_values"]),
         hourly_auto_weeks=int(data["hourly"]["auto_weeks"]),
         water_level_recheck_days=int(data["daily"]["water_level_recheck_days"]),
         home_region=data["site"]["home_region"],

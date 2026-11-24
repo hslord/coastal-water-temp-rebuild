@@ -335,13 +335,13 @@ def test_stored_rows_before_the_start_are_left_alone(tmp_path):
 
 # ---- hourly files
 
-def test_fetched_hourly_values_are_stored_for_the_years_in_the_window(tmp_path):
+def test_fetched_hourly_values_are_stored_for_every_year_they_fall_in(tmp_path):
     cps = Fetch({("8447930", "wind"): [(utc(2026, 11, 8, 12), 10.0), (utc(2026, 11, 8, 13), 20.0), (utc(2023, 5, 1, 0), 99.0)]})
     _, data = run_daily(tmp_path, Fetch(), cps)
     got = hourly.read_hourly(hourly.hourly_path(data, "t", "8447930", "wind", 2026))
     i = hourly.hour_index(utc(2026, 11, 8, 12))
     assert got[i] == 10.0 and got[i + 1] == 20.0
-    assert hourly.read_hourly(hourly.hourly_path(data, "t", "8447930", "wind", 2023)) is None  # window for 2026 is 2024 to 2026
+    assert hourly.read_hourly(hourly.hourly_path(data, "t", "8447930", "wind", 2023))[hourly.hour_index(utc(2023, 5, 1, 0))] == 99.0  # every year fetched is kept
 
 
 def test_a_later_run_replaces_the_hours_it_covers_and_keeps_the_others(tmp_path):
