@@ -4,6 +4,9 @@ Fetches all four features (daily.FEATURES) once and writes both the monthly mean
 (data/means/) and the daily means (data/daily/) from the same hourly data. Only water
 temperature is shown on the page. A station that does not measure a feature gets no rows for it.
 Daily rows of years after the end year (written by the recent job) are kept.
+Hourly values (data/hourly/) are kept for the last settings.hourly_years calendar years: this job
+writes the completed years in that window (a year is fetched if its file is missing) and deletes
+older files; the recent job keeps the current year.
 
 Rules: completed years only; a year enters the means only when both sources
 have data for it (a source "has" a year when one of its stations with a recent reading has data
@@ -15,11 +18,11 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from coastal_water_temp import daily, means
+from coastal_water_temp import daily, hourly, means
 from coastal_water_temp.adapters import coops, ndbc
 from coastal_water_temp.recent_readings import read_recent
 from coastal_water_temp.regions import load_region
-from coastal_water_temp.render import render_page, write_site
+from coastal_water_temp.render import build_map, render_page, write_site
 from coastal_water_temp.settings import default_path, load_settings
 
 
@@ -73,7 +76,9 @@ def run(region_path, data_dir="data", cache_dir="cache", site_dir="site", now=No
     stored_end = max((r.year for r in water_temp_rows), default=None)
     end_year = common_end_year(region, recent, now, fetch, settings, stored_end)
     supported = {"ndbc": ndbc.FEATURES, "coops": coops.FEATURES}
-    results = {}  # feature -> (monthly rows, daily rows, station-years fetched), written after all fetching succeeded
+    results = {}  # feature -> (monthly rows, daily rows), written after all fetching succeeded
+    hourly_out = {}  # (station, feature, year) -> 8760 hourly values, written after all fetching succeeded
+    window = range(hourly.first_year(now, settings.hourly_years), min(end_year, now.year) + 1)  # completed years with hourly values
     n_new = 0
     for feature in daily.FEATURES:
         rows = means.read_means(means.means_path(data_dir, region.id, feature))
@@ -88,12 +93,15 @@ def run(region_path, data_dir="data", cache_dir="cache", site_dir="site", now=No
             start_m = settings.first_year[s.source] if last_m is None else last_m + 1
             means_years = {r.year for r in rows if r.station_id == s.id}
             daily_years = {r.date.year for r in drows if r.station_id == s.id}
-            years = set(range(start_m, end_year + 1)) | {y for y in means_years if y not in daily_years}
+            hourly_missing = {y for y in window if hourly.read_hourly(hourly.hourly_path(data_dir, region.id, s.id, feature, y)) is None}
+            years = set(range(start_m, end_year + 1)) | {y for y in means_years if y not in daily_years} | hourly_missing
             for year in sorted(years):
-                hourly = fetch[s.source](s.id, year, feature)
-                drows_year = daily.daily_rows(s.id, hourly)
+                values = fetch[s.source](s.id, year, feature)
+                if year in window and values:  # a station that does not measure the feature gets no file
+                    hourly_out[(s.id, feature, year)] = hourly.set_values(None, year, values)
+                drows_year = daily.daily_rows(s.id, values)
                 if year >= start_m:
-                    new += means.monthly_rows(s.id, hourly)
+                    new += means.monthly_rows(s.id, values)
                 else:  # backfill only: a reading stamped in the previous year counts only if that year is fetched too
                     drows_year = [r for r in drows_year if (s.id, r.date.year) in fetched or r.date.year == year]
                 dnew += drows_year
@@ -106,7 +114,11 @@ def run(region_path, data_dir="data", cache_dir="cache", site_dir="site", now=No
     for feature, (rows, drows) in results.items():
         means.write_means(means.means_path(data_dir, region.id, feature), rows)
         daily.write_daily(daily.daily_path(data_dir, region.id, feature), drows)
+    for (station, feature, year), values in hourly_out.items():
+        hourly.write_hourly(hourly.hourly_path(data_dir, region.id, station, feature, year), year, values)
+    hourly.prune(data_dir, region.id, now, settings.hourly_years)
     write_site(site_dir, region, render_page(region, results["water_temp"][0], end_year, recent, now, settings), settings)
+    build_map(site_dir, data_dir, region, settings, now)
     return end_year, n_new
 
 

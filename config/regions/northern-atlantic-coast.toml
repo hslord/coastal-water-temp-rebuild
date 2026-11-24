@@ -2,108 +2,151 @@ id = "northern-atlantic-coast"
 title = "Northern Atlantic Coast"
 timezone = "America/New_York"
 
-# Names are copied as returned by the sources; edit freely.
+# Names are copied as returned by the sources; edit freely. lat and lon (decimal degrees, west is
+# negative) come from the source metadata (CO-OPS station metadata, NDBC activestations.xml).
 [[stations]]
 id = "44005"
 source = "ndbc"
 name = "GULF OF MAINE - 78 NM East of Portsmouth, NH"
+lat = 43.201
+lon = -69.127
 
 [[stations]]
 id = "44007"
 source = "ndbc"
 name = "PORTLAND - 12 NM Southeast of Portland,ME"
+lat = 43.525
+lon = -70.14
 
 [[stations]]
 id = "44008"
 source = "ndbc"
 name = "NANTUCKET 54 NM Southeast of Nantucket"
+lat = 40.5
+lon = -69.254
 
 [[stations]]
 id = "44011"
 source = "ndbc"
 name = "GEORGES BANK 170 NM East of Hyannis, MA"
+lat = 41.088
+lon = -66.546
 
 [[stations]]
 id = "44013"
 source = "ndbc"
 name = "BOSTON 16 NM East of Boston, MA"
+lat = 42.346
+lon = -70.651
 
 [[stations]]
 id = "44018"
 source = "ndbc"
 name = "CAPE COD - 9 NM North of Provincetown, MA"
+lat = 42.203
+lon = -70.154
 
 [[stations]]
 id = "44020"
 source = "ndbc"
 name = "NANTUCKET SOUND"
+lat = 41.497
+lon = -70.283
 
 [[stations]]
 id = "8410140"
 source = "coops"
 name = "Eastport"
+lat = 44.9046
+lon = -66.9829
 
 [[stations]]
 id = "8411060"
 source = "coops"
 name = "Cutler Farris Wharf"
+lat = 44.6567
+lon = -67.21
 
 [[stations]]
 id = "8413320"
 source = "coops"
 name = "Bar Harbor"
+lat = 44.3922
+lon = -68.2043
 
 [[stations]]
 id = "8418150"
 source = "coops"
 name = "Portland"
+lat = 43.6581
+lon = -70.2442
 
 [[stations]]
 id = "8447386"
 source = "coops"
 name = "Fall River"
+lat = 41.7043
+lon = -71.1641
 
 [[stations]]
 id = "8447435"
 source = "coops"
 name = "Chatham"
+lat = 41.6885
+lon = -69.9511
 
 [[stations]]
 id = "8447930"
 source = "coops"
 name = "Woods Hole"
+lat = 41.5236
+lon = -70.6711
 
 [[stations]]
 id = "8449130"
 source = "coops"
 name = "Nantucket Island"
+lat = 41.285
+lon = -70.0967
 
 [[stations]]
 id = "8452660"
 source = "coops"
 name = "Newport"
+lat = 41.5043
+lon = -71.3261
 
 [[stations]]
 id = "8452944"
 source = "coops"
 name = "Conimicut Light"
+lat = 41.7167
+lon = -71.3433
 
 [[stations]]
 id = "8454000"
 source = "coops"
 name = "Providence"
+lat = 41.8072
+lon = -71.4007
 
 [[stations]]
 id = "8461490"
 source = "coops"
 name = "New London"
+lat = 41.3717
+lon = -72.0956
 
 [[stations]]
 id = "8465705"
 source = "coops"
 name = "New Haven"
+lat = 41.2833
+lon = -72.9083
 
 [[stations]]
 id = "8467150"
 source = "coops"
 name = "Bridgeport"
+lat = 41.1758
+lon = -73.184

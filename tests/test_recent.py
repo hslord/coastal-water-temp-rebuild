@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from helpers import SETTINGS
 
-from coastal_water_temp import daily, means
+from coastal_water_temp import daily, hourly, means
 from coastal_water_temp.adapters import coops
 from coastal_water_temp.adapters.errors import BlockedError
 from coastal_water_temp.daily import DailyRow
@@ -19,14 +19,20 @@ timezone = "America/New_York"
 id = "44007"
 source = "ndbc"
 name = "Buoy"
+lat = 41.0
+lon = -70.0
 [[stations]]
 id = "8447930"
 source = "coops"
 name = "Woods Hole"
+lat = 41.0
+lon = -70.0
 [[stations]]
 id = "8454000"
 source = "coops"
 name = "Providence"
+lat = 41.0
+lon = -70.0
 """
 NOW = datetime(2026, 11, 9, 21, 0, tzinfo=UTC)
 NOOP = {"ndbc": lambda station, feature, begin, now: [], "coops": lambda station, feature, begin, now: []}
@@ -168,14 +174,15 @@ def test_first_run_fetches_from_january_1_and_stores_daily_means(tmp_path):
     cps = Fetch({("8447930", "wind"): [(utc(2026, 11, 8, 0), 10.0), (utc(2026, 11, 8, 1), 20.0)]})
     _, data = run_daily(tmp_path, Fetch(), cps)
     assert ("8447930", "wind", date(2026, 1, 1)) in cps.calls
-    assert day_rows(data, "8447930", "wind") == [DailyRow("8447930", date(2026, 11, 8), 2, 15.0)]
+    assert day_rows(data, "8447930", "wind") == [DailyRow("8447930", date(2026, 11, 8), 2, 15.0, 10.0, 20.0)]
 
 
 def test_later_run_fetches_from_seven_days_before_the_last_stored_day_and_replaces_from_there(tmp_path):
     region, data = setup(tmp_path)
     p = daily.daily_path(data, "t", "wind")
-    daily.write_daily(p, [DailyRow("8447930", date(2026, 11, 1), 24, 1.0), DailyRow("8447930", date(2026, 11, 6), 24, 2.0),
-                          DailyRow("8447930", date(2026, 11, 8), 24, 3.0)])
+    daily.write_daily(p, [DailyRow("8447930", date(2026, 11, 1), 24, 1.0, 1.0, 1.0), DailyRow("8447930", date(2026, 11, 6), 24, 2.0, 2.0, 2.0),
+                          DailyRow("8447930", date(2026, 11, 8), 24, 3.0, 3.0, 3.0)])
+    hourly.write_hourly(hourly.hourly_path(data, "t", "8447930", "wind", 2026), 2026, [None] * hourly.HOURS)  # hourly values already stored
     cps = Fetch({("8447930", "wind"): [(utc(2026, 11, 3, 0), 9.0), (utc(2026, 11, 9, 0), 8.0)]})
     recent.run(region, data, tmp_path / "site", NOW, SETTINGS, LATEST, {"ndbc": Fetch(), "coops": cps})
     assert ("8447930", "wind", date(2026, 11, 1)) in cps.calls  # 11-08 minus 7 days
@@ -186,14 +193,15 @@ def test_later_run_fetches_from_seven_days_before_the_last_stored_day_and_replac
 def test_an_empty_answer_does_not_delete_stored_days(tmp_path):
     region, data = setup(tmp_path)
     p = daily.daily_path(data, "t", "air_temp")
-    daily.write_daily(p, [DailyRow("8447930", date(2026, 11, 8), 24, 40.0)])
+    daily.write_daily(p, [DailyRow("8447930", date(2026, 11, 8), 24, 40.0, 40.0, 40.0)])
     recent.run(region, data, tmp_path / "site", NOW, SETTINGS, LATEST, {"ndbc": Fetch(), "coops": Fetch()})
     assert day_rows(data, "8447930", "air_temp")[0].mean == 40.0
 
 
 def test_water_level_refetches_sixty_days_back_every_run(tmp_path):
     region, data = setup(tmp_path)
-    daily.write_daily(daily.daily_path(data, "t", "water_level"), [DailyRow("8447930", date(2026, 11, 8), 24, 3.0)])
+    daily.write_daily(daily.daily_path(data, "t", "water_level"), [DailyRow("8447930", date(2026, 11, 8), 24, 3.0, 3.0, 3.0)])
+    hourly.write_hourly(hourly.hourly_path(data, "t", "8447930", "water_level", 2026), 2026, [None] * hourly.HOURS)
     cps = Fetch()
     recent.run(region, data, tmp_path / "site", NOW, SETTINGS, LATEST, {"ndbc": Fetch(), "coops": cps})
     assert ("8447930", "water_level", date(2026, 9, 10)) in cps.calls  # 2026-11-09 minus 60 days
@@ -207,8 +215,8 @@ def test_ndbc_is_never_asked_for_water_level(tmp_path):
 
 def test_ndbc_realtime_days_are_added_and_kept_when_they_leave_the_window(tmp_path):
     region, data = setup(tmp_path)
-    old = DailyRow("44007", date(2026, 9, 1), 24, 50.0)  # stored by an earlier run, no longer in the realtime file
-    daily.write_daily(daily.daily_path(data, "t", "water_temp"), [old, DailyRow("44007", date(2026, 11, 8), 24, 41.0)])
+    old = DailyRow("44007", date(2026, 9, 1), 24, 50.0, 50.0, 50.0)  # stored by an earlier run, no longer in the realtime file
+    daily.write_daily(daily.daily_path(data, "t", "water_temp"), [old, DailyRow("44007", date(2026, 11, 8), 24, 41.0, 41.0, 41.0)])
     nd = Fetch({("44007", "water_temp"): [(utc(2026, 11, 8, 0), 99.0), (utc(2026, 11, 9, 0), 45.0)]})
     recent.run(region, data, tmp_path / "site", NOW, SETTINGS, LATEST, {"ndbc": nd, "coops": Fetch()})
     got = {r.date: (r.n_obs, r.mean) for r in day_rows(data, "44007", "water_temp")}
@@ -224,7 +232,7 @@ def test_buoy_without_a_realtime_file_stores_nothing_and_is_not_an_error(tmp_pat
 
 def test_one_failed_fetch_keeps_that_stations_rows_and_warns(tmp_path):
     region, data = setup(tmp_path)
-    daily.write_daily(daily.daily_path(data, "t", "wind"), [DailyRow("8447930", date(2026, 11, 8), 24, 3.0)])
+    daily.write_daily(daily.daily_path(data, "t", "wind"), [DailyRow("8447930", date(2026, 11, 8), 24, 3.0, 3.0, 3.0)])
     cps = Fetch({("8447930", "wind"): RuntimeError("down"), ("8454000", "wind"): [(utc(2026, 11, 9, 0), 6.0)]})
     w = recent.run(region, data, tmp_path / "site", NOW, SETTINGS, LATEST, {"ndbc": Fetch(), "coops": cps})
     assert day_rows(data, "8447930", "wind")[0].mean == 3.0
@@ -285,7 +293,7 @@ def test_water_level_uses_verified_hours_then_6_minute_for_the_rest(tmp_path, mo
 
 def test_preliminary_days_are_replaced_when_verified_values_arrive(tmp_path, monkeypatch):
     region, data = setup(tmp_path)
-    daily.write_daily(daily.daily_path(data, "t", "water_level"), [DailyRow("8447930", date(2026, 11, 1), 2, 3.5)])  # preliminary
+    daily.write_daily(daily.daily_path(data, "t", "water_level"), [DailyRow("8447930", date(2026, 11, 1), 2, 3.5, 3.5, 3.5)])  # preliminary
     verified = [(utc(2026, 11, 1, 0), 3.0), (utc(2026, 11, 1, 1), 3.2), (utc(2026, 11, 1, 2), 3.1)]
     monkeypatch.setattr(coops, "hourly_range", lambda st, b, e, settings, feature: verified if feature == "water_level" else [])
     monkeypatch.setattr(coops, "water_level_6min", lambda st, b, e, settings: [])
@@ -317,9 +325,53 @@ def test_refresh_start_moves_forward_when_the_monthly_job_adds_a_year(tmp_path):
 
 def test_stored_rows_before_the_start_are_left_alone(tmp_path):
     region, data = setup(tmp_path)
-    old = DailyRow("8447930", date(2025, 6, 1), 24, 5.0)  # a completed year written by the monthly job
+    old = DailyRow("8447930", date(2025, 6, 1), 24, 5.0, 5.0, 5.0)  # a completed year written by the monthly job
     daily.write_daily(daily.daily_path(data, "t", "wind"), [old])
     cps = Fetch({("8447930", "wind"): [(utc(2026, 11, 8, 0), 10.0)]})
     recent.run(region, data, tmp_path / "site", NOW, SETTINGS, LATEST, {"ndbc": Fetch(), "coops": cps})
     assert old in daily.read_daily(daily.daily_path(data, "t", "wind"))
     assert ("8447930", "wind", date(2026, 1, 1)) in cps.calls  # the old row is not "stored for this year"
+
+
+# ---- hourly files
+
+def test_fetched_hourly_values_are_stored_for_the_years_in_the_window(tmp_path):
+    cps = Fetch({("8447930", "wind"): [(utc(2026, 11, 8, 0), 10.0), (utc(2026, 11, 8, 1), 20.0), (utc(2023, 5, 1, 0), 99.0)]})
+    _, data = run_daily(tmp_path, Fetch(), cps)
+    got = hourly.read_hourly(hourly.hourly_path(data, "t", "8447930", "wind", 2026))
+    i = hourly.hour_index(utc(2026, 11, 8, 0))
+    assert got[i] == 10.0 and got[i + 1] == 20.0
+    assert hourly.read_hourly(hourly.hourly_path(data, "t", "8447930", "wind", 2023)) is None  # window for 2026 is 2024 to 2026
+
+
+def test_a_later_run_replaces_the_hours_it_covers_and_keeps_the_others(tmp_path):
+    region, data = setup(tmp_path)
+    first = Fetch({("8447930", "water_level"): [(utc(2026, 11, 8, 0), 1.0), (utc(2026, 11, 8, 1), 2.0)]})
+    recent.run(region, data, tmp_path / "site", NOW, SETTINGS, LATEST, {"ndbc": Fetch(), "coops": first})
+    second = Fetch({("8447930", "water_level"): [(utc(2026, 11, 8, 1), 2.5), (utc(2026, 11, 8, 2), 3.0)]})  # verified value replaces the preliminary one
+    recent.run(region, data, tmp_path / "site", NOW, SETTINGS, LATEST, {"ndbc": Fetch(), "coops": second})
+    got = hourly.read_hourly(hourly.hourly_path(data, "t", "8447930", "water_level", 2026))
+    i = hourly.hour_index(utc(2026, 11, 8, 0))
+    assert got[i:i + 3] == [1.0, 2.5, 3.0]
+
+
+def test_a_failed_fetch_leaves_the_hourly_file_alone_and_a_block_writes_no_hourly_file(tmp_path):
+    region, data = setup(tmp_path)
+    path = hourly.hourly_path(data, "t", "8447930", "wind", 2026)
+    hourly.write_hourly(path, 2026, hourly.set_values(None, 2026, [(utc(2026, 11, 8, 0), 7.0)]))
+    before = path.read_bytes()
+    cps = Fetch({("8447930", "wind"): RuntimeError("down"), ("8454000", "wind"): [(utc(2026, 11, 9, 0), 6.0)]})
+    recent.run(region, data, tmp_path / "site", NOW, SETTINGS, LATEST, {"ndbc": Fetch(), "coops": cps})
+    assert path.read_bytes() == before
+
+
+def test_a_station_with_daily_rows_but_no_hourly_file_for_the_year_is_fetched_from_the_start_of_the_year(tmp_path):
+    region, data = setup(tmp_path)
+    daily.write_daily(daily.daily_path(data, "t", "wind"), [DailyRow("8447930", date(2026, 11, 8), 24, 3.0, 3.0, 3.0)])
+    cps = Fetch()
+    recent.run(region, data, tmp_path / "site", NOW, SETTINGS, LATEST, {"ndbc": Fetch(), "coops": cps})
+    assert ("8447930", "wind", date(2026, 1, 1)) in cps.calls  # not 7 days before the last stored day
+    hourly.write_hourly(hourly.hourly_path(data, "t", "8447930", "wind", 2026), 2026, [None] * hourly.HOURS)
+    cps2 = Fetch()
+    recent.run(region, data, tmp_path / "site", NOW, SETTINGS, LATEST, {"ndbc": Fetch(), "coops": cps2})
+    assert ("8447930", "wind", date(2026, 11, 1)) in cps2.calls  # with an hourly file it is the short window again

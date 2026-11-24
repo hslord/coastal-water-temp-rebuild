@@ -9,6 +9,10 @@ MINIMAL = """
 [screening]
 max_gap_f = 10
 min_years = 5
+[screening.daily_max_gap]
+a = 3
+[screening.hourly_spike_gap]
+a = 2
 [display]
 recent_window_hours = 12
 [history]
@@ -17,6 +21,9 @@ first_year = { a = 1990 }
 [daily]
 overlap_days = 3
 water_level_recheck_days = 30
+[hourly]
+years = 3
+auto_weeks = 4
 [site]
 home_region = "a-region"
 [http]

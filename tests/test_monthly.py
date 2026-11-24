@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime
 import pytest
 from helpers import SETTINGS
 
-from coastal_water_temp import daily, means
+from coastal_water_temp import daily, hourly, means
 from coastal_water_temp.adapters.errors import BlockedError
 from coastal_water_temp.daily import DailyRow
 from coastal_water_temp.jobs import monthly
@@ -17,14 +17,20 @@ timezone = "America/New_York"
 id = "44007"
 source = "ndbc"
 name = "Buoy"
+lat = 41.0
+lon = -70.0
 [[stations]]
 id = "44005"
 source = "ndbc"
 name = "Retired buoy"
+lat = 41.0
+lon = -70.0
 [[stations]]
 id = "8447930"
 source = "coops"
 name = "Woods Hole"
+lat = 41.0
+lon = -70.0
 """
 NOW = datetime(2027, 1, 20, 12, 0, tzinfo=UTC)
 
@@ -53,9 +59,13 @@ def setup(tmp_path, recent_stations=("44007", "8447930"), rows=(), with_daily=Tr
     write_recent(data / "recent" / "t.csv", {s: (utc(2027, 1, 20, 10), 50.0) for s in recent_stations})
     if rows:
         means.write_means(data / "means" / "t.csv", list(rows))
-        if with_daily:  # the daily file is as far along as the means
+        if with_daily:  # the daily and hourly files are as far along as the means
             daily.write_daily(daily.daily_path(data, "t", "water_temp"),
-                              [DailyRow(r.station_id, date(r.year, r.month, 1), r.n_obs, r.mean_f) for r in rows])
+                              [DailyRow(r.station_id, date(r.year, r.month, 1), r.n_obs, r.mean_f, r.mean_f, r.mean_f) for r in rows])
+            for st in ("44007", "44005", "8447930"):
+                for feature in daily.FEATURES:
+                    for year in (2025, 2026):
+                        hourly.write_hourly(hourly.hourly_path(data, "t", st, feature, year), year, [None] * hourly.HOURS)
     return region, data
 
 
@@ -195,7 +205,7 @@ def test_a_station_that_does_not_measure_a_feature_has_no_rows_for_it(tmp_path):
 
 def test_current_year_daily_rows_from_the_recent_job_are_kept(tmp_path):
     region, data = setup(tmp_path)
-    keep = DailyRow("44007", date(2027, 1, 5), 24, 33.0)
+    keep = DailyRow("44007", date(2027, 1, 5), 24, 33.0, 33.0, 33.0)
     daily.write_daily(daily.daily_path(data, "t", "water_temp"), [keep])
     ndbc = Fake({("44007", 2026): h(2026)})
     cps = Fake({("8447930", 2026): h(2026)})
@@ -205,7 +215,7 @@ def test_current_year_daily_rows_from_the_recent_job_are_kept(tmp_path):
 
 def test_a_fetched_station_year_replaces_daily_rows_stored_for_it(tmp_path):
     region, data = setup(tmp_path)
-    daily.write_daily(daily.daily_path(data, "t", "water_temp"), [DailyRow("44007", date(2026, 1, 1), 7, 99.0)])
+    daily.write_daily(daily.daily_path(data, "t", "water_temp"), [DailyRow("44007", date(2026, 1, 1), 7, 99.0, 99.0, 99.0)])
     ndbc = Fake({("44007", 2026): h(2026)})
     cps = Fake({("8447930", 2026): h(2026)})
     monthly.run(region, data, tmp_path / "cache", tmp_path / "site", NOW, SETTINGS, {"ndbc": ndbc, "coops": cps})
@@ -217,7 +227,7 @@ def test_a_fetched_station_year_replaces_daily_rows_stored_for_it(tmp_path):
 def test_block_leaves_daily_files_unchanged(tmp_path):
     region, data = setup(tmp_path)
     p = daily.daily_path(data, "t", "wind")
-    daily.write_daily(p, [DailyRow("44007", date(2025, 6, 1), 24, 5.0)])
+    daily.write_daily(p, [DailyRow("44007", date(2025, 6, 1), 24, 5.0, 5.0, 5.0)])
     before = p.read_bytes()
 
     def blocked(station, year, feature="water_temp"):
@@ -248,8 +258,37 @@ def test_a_complete_daily_file_is_not_refetched(tmp_path):
     rows = [MeanRow("44007", 2025, 1, 2, 41.0), MeanRow("8447930", 2025, 1, 2, 41.0), MeanRow("44005", 2024, 1, 2, 41.0)]
     region, data = setup(tmp_path, rows=rows)
     daily.write_daily(daily.daily_path(data, "t", "water_temp"),
-                      [DailyRow(s, date(2025, 1, 1), 2, 41.0) for s in ("44007", "8447930")] + [DailyRow("44005", date(2024, 1, 1), 2, 41.0)])
+                      [DailyRow(s, date(2025, 1, 1), 2, 41.0, 41.0, 41.0) for s in ("44007", "8447930")] + [DailyRow("44005", date(2024, 1, 1), 2, 41.0, 41.0, 41.0)])
     ndbc = Fake({("44007", 2026): h(2026)})
     cps = Fake({("8447930", 2026): h(2026)})
     monthly.run(region, data, tmp_path / "cache", tmp_path / "site", NOW, SETTINGS, {"ndbc": ndbc, "coops": cps})
+    assert ("44007", 2025) not in ndbc.calls and ("8447930", 2025) not in cps.calls
+
+
+def test_completed_years_in_the_window_get_hourly_files_and_older_ones_are_deleted(tmp_path):
+    ndbc = Fake({("44007", 2025): [(utc(2025, 3, 1, 5), 41.0)], ("44007", 2026): h(2026)})
+    cps = Fake({("8447930", 2025): [(utc(2025, 3, 1, 5), 42.0)], ("8447930", 2026): h(2026)})
+    region, data = setup(tmp_path)
+    old = hourly.hourly_path(data, "t", "44007", "water_temp", 2023)  # window for 2027 is 2025 to 2027
+    hourly.write_hourly(old, 2023, [None] * hourly.HOURS)
+    monthly.run(region, data, tmp_path / "cache", tmp_path / "site", NOW, SETTINGS, {"ndbc": ndbc, "coops": cps})
+    got = hourly.read_hourly(hourly.hourly_path(data, "t", "44007", "water_temp", 2025))
+    assert got[59 * 24 + 5] == 41.0
+    assert hourly.read_hourly(hourly.hourly_path(data, "t", "44007", "water_temp", 2026)) is not None
+    assert not old.exists()  # older than the window
+    assert hourly.read_hourly(hourly.hourly_path(data, "t", "44007", "water_temp", 2024)) is None  # outside the window
+
+
+def test_a_station_that_does_not_measure_a_feature_gets_no_hourly_file(tmp_path):
+    ndbc = Fake({("44007", 2026): h(2026)})
+    cps = Fake({("8447930", 2026): h(2026)})
+    _, data = run(tmp_path, ndbc, cps)
+    assert not hourly.hourly_path(data, "t", "44007", "wind", 2026).exists()
+
+
+def test_a_year_with_hourly_means_and_daily_files_is_not_refetched(tmp_path):
+    rows = [MeanRow("44007", 2025, 1, 2, 41.0), MeanRow("8447930", 2025, 1, 2, 41.0), MeanRow("44005", 2025, 1, 2, 41.0)]
+    ndbc = Fake({("44007", 2026): h(2026)})
+    cps = Fake({("8447930", 2026): h(2026)})
+    run(tmp_path, ndbc, cps, rows=rows)
     assert ("44007", 2025) not in ndbc.calls and ("8447930", 2025) not in cps.calls

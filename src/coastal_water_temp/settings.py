@@ -17,10 +17,14 @@ class Source:
 class Settings:
     screening_max_gap_f: float
     screening_min_years: int
+    screening_daily_max_gap: dict  # feature -> gap in the feature's unit
+    screening_hourly_spike_gap: dict  # feature -> gap in the feature's unit
     recent_window: timedelta
     active_window: timedelta
     first_year: dict
     overlap_days: int
+    hourly_years: int
+    hourly_auto_weeks: int
     water_level_recheck_days: int
     home_region: str
     user_agent: str
@@ -44,10 +48,14 @@ def load_settings(path) -> Settings:
     return Settings(
         screening_max_gap_f=float(data["screening"]["max_gap_f"]),
         screening_min_years=int(data["screening"]["min_years"]),
+        screening_daily_max_gap={k: float(v) for k, v in data["screening"]["daily_max_gap"].items()},
+        screening_hourly_spike_gap={k: float(v) for k, v in data["screening"]["hourly_spike_gap"].items()},
         recent_window=timedelta(hours=data["display"]["recent_window_hours"]),
         active_window=timedelta(days=data["history"]["active_window_days"]),
         first_year=first_year,
         overlap_days=int(data["daily"]["overlap_days"]),
+        hourly_years=int(data["hourly"]["years"]),
+        hourly_auto_weeks=int(data["hourly"]["auto_weeks"]),
         water_level_recheck_days=int(data["daily"]["water_level_recheck_days"]),
         home_region=data["site"]["home_region"],
         user_agent=data["http"]["user_agent"],
