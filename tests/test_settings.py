@@ -9,16 +9,30 @@ MINIMAL = """
 [screening]
 max_gap_f = 10
 min_years = 5
+[screening.daily_max_gap]
+a = 3
+[screening.hourly_spike_gap]
+a = 2
 [display]
 recent_window_hours = 12
 [history]
 active_window_days = 30
 first_year = { a = 1990 }
+[daily]
+overlap_days = 3
+water_level_recheck_days = 30
+[hourly]
+stats_pool_days = 3
+stats_min_values = 30
+auto_weeks = 4
+[byyear]
+min_coverage = 0.8
 [site]
 home_region = "a-region"
 [http]
 user_agent = "test"
 timeout_seconds = 5
+retry_pauses_seconds = [1, 2]
 [sources.a]
 base_url = "https://example.test"
 min_interval_seconds = 0.5

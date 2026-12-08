@@ -1,10 +1,12 @@
 """Build a region's static HTML page. The CSV is built in the browser on click."""
+import json
 from html import escape
 from importlib import resources
 from pathlib import Path
 from string import Template
 from zoneinfo import ZoneInfo
 
+from coastal_water_temp import trend_data
 from coastal_water_temp.means import aggregate
 
 MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
@@ -46,7 +48,31 @@ def render_page(region, means_rows, end_year, recent, now, settings):
     body = "\n".join("<tr>" + "".join(_cell("td", t, h) for t, h in row) + "</tr>"
                      for row in table_rows(region, means_rows, end_year, recent, now, settings))
     template = resources.files("coastal_water_temp").joinpath("templates/page.html").read_text(encoding="utf-8")
-    return Template(template).substitute(title=escape(title), head=head, body=body, region_id=escape(region.id))
+    return Template(template).substitute(title=escape(title), head=head, body=body, region_id=escape(region.id),
+                                         map_href=escape(f"{region.id}-map.html"))
+
+
+def render_map_page(region, settings, available):
+    """The map page. `available` is what trend_data.write_trend_data returns: for each station, its
+    features with data and the years with hourly values for each."""
+    none = {"features": [], "hourly": {}}
+    stations = [{"id": s.id, "name": s.name, "source": s.source, "lat": s.lat, "lon": s.lon,
+                 "url": settings.sources[s.source].station_page_url.format(id=s.id),
+                 "features": available.get(s.id, none)["features"], "hourly": available.get(s.id, none)["hourly"], "hourlyStats": available.get(s.id, none).get("hourlyStats", [])}
+                for s in region.stations]
+    page = {"regionId": region.id, "timezone": region.timezone, "autoWeeks": settings.hourly_auto_weeks, "byYearMinCoverage": settings.by_year_min_coverage, "stations": stations}
+    template = resources.files("coastal_water_temp").joinpath("templates/map.html").read_text(encoding="utf-8")
+    return Template(template).substitute(title=escape(f"Trend charts for {region.title}"), table_href=escape(f"{region.id}.html"),
+                                         page_json=json.dumps(page).replace("</", "<\\/"))
+
+
+def write_map(site_dir, region, html):
+    """Write <region id>-map.html and the scripts it loads (assets/)."""
+    out = Path(site_dir)
+    (out / "assets").mkdir(parents=True, exist_ok=True)
+    (out / f"{region.id}-map.html").write_text(html, encoding="utf-8")
+    for name in ("trend_logic.js", "trend_map.js"):
+        (out / "assets" / name).write_text(resources.files("coastal_water_temp").joinpath(f"static/{name}").read_text(encoding="utf-8"), encoding="utf-8")
 
 
 def write_site(site_dir, region, html, settings):
@@ -56,3 +82,9 @@ def write_site(site_dir, region, html, settings):
     (out / f"{region.id}.html").write_text(html, encoding="utf-8")
     if region.id == settings.home_region:
         (out / "index.html").write_text(html, encoding="utf-8")
+
+
+def build_map(site_dir, data_dir, region, settings):
+    """Write the per-station chart data and the region's map page."""
+    available = trend_data.write_trend_data(site_dir, data_dir, region, settings)
+    write_map(site_dir, region, render_map_page(region, settings, available))

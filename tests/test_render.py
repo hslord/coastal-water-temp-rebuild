@@ -5,12 +5,18 @@ from helpers import SETTINGS
 
 from coastal_water_temp.means import MeanRow
 from coastal_water_temp.regions import Region, Station
-from coastal_water_temp.render import COLUMNS, render_page, table_rows
+from coastal_water_temp.render import (
+    COLUMNS,
+    render_map_page,
+    render_page,
+    table_rows,
+    write_map,
+)
 
 REGION = Region("test-coast", "Test Coast", "America/New_York", (
-    Station("44007", "ndbc", "BUOY & Co"),
-    Station("8447930", "coops", "Woods Hole"),
-    Station("8454049", "coops", "Quonset Point"),
+    Station("44007", "ndbc", "BUOY & Co", 43.5, -70.1),
+    Station("8447930", "coops", "Woods Hole", 41.5, -70.7),
+    Station("8454049", "coops", "Quonset Point", 41.6, -71.4),
 ))
 MEANS = [MeanRow("44007", 2020, 1, 2, 15.0), MeanRow("44007", 2021, 1, 1, 30.0), MeanRow("8447930", 2020, 7, 1, 70.04)]
 NOW = datetime(2026, 1, 15, 18, 0, tzinfo=UTC)
@@ -106,3 +112,37 @@ def test_home_region_page_is_also_written_as_index(tmp_path):
     assert (tmp_path / "a" / "index.html").read_text() == html == (tmp_path / "a" / "test-coast.html").read_text()
     write_site(tmp_path / "b", REGION, html, replace(SETTINGS, home_region="other"))
     assert not (tmp_path / "b" / "index.html").exists() and (tmp_path / "b" / "test-coast.html").exists()
+
+
+def test_table_page_links_to_the_map_page():
+    html = render_page(REGION, MEANS, 2021, {}, NOW, SETTINGS)
+    assert 'href="test-coast-map.html"' in html
+
+
+def test_map_page_lists_every_station_with_coordinates_features_and_station_page_links():
+    import json
+    import re
+    html = render_map_page(REGION, SETTINGS, {"8447930": {"features": ["water_temp", "wind"], "hourly": {"wind": [2025, 2026]}, "hourlyStats": ["wind"]}})
+    page = json.loads(re.search(r"window.MAP_PAGE = (.*?);</script>", html, re.DOTALL).group(1))
+    assert page["regionId"] == "test-coast" and page["timezone"] == "America/New_York"
+    assert [s["id"] for s in page["stations"]] == ["44007", "8447930", "8454049"]
+    wh = page["stations"][1]
+    assert (wh["lat"], wh["lon"], wh["features"]) == (41.5, -70.7, ["water_temp", "wind"])
+    assert wh["hourly"] == {"wind": [2025, 2026]} and wh["hourlyStats"] == ["wind"] and page["autoWeeks"] == SETTINGS.hourly_auto_weeks and page["byYearMinCoverage"] == 0.8
+    assert page["stations"][0]["hourlyStats"] == []
+    assert wh["url"] == SETTINGS.sources["coops"].station_page_url.format(id="8447930")
+    assert page["stations"][0]["features"] == []  # no data files for this station
+    assert 'href="test-coast.html"' in html  # link back to the table
+
+
+def test_map_page_data_cannot_close_the_script_tag():
+    region = Region("r", "R", "UTC", (Station("1", "ndbc", "</script><b>x", 1.0, 1.0),))
+    html = render_map_page(region, SETTINGS, {})
+    assert "</script><b>" not in html
+
+
+def test_write_map_writes_the_page_and_its_scripts(tmp_path):
+    write_map(tmp_path, REGION, render_map_page(REGION, SETTINGS, {}))
+    assert (tmp_path / "test-coast-map.html").exists()
+    for name in ("trend_logic.js", "trend_map.js"):
+        assert (tmp_path / "assets" / name).stat().st_size > 1000

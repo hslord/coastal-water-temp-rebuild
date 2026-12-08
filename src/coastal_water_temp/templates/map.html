@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$title</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="">
+<style>
+:root { --ink: #0b0b0b; --ink2: #52514e; --line: #cfcec8; --surface: #ffffff; }
+body { font-family: system-ui, sans-serif; margin: 16px; color: var(--ink); background: var(--surface); }
+h1 { font-size: 20px; margin: 0 0 4px; }
+.lede, .legend { color: var(--ink2); font-size: 14px; margin: 4px 0; }
+#map { height: 60vh; min-height: 360px; border: 1px solid var(--line); margin: 12px 0; }
+.swatch { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--ink); border-radius: 50%; vertical-align: -2px; margin: 0 4px 0 12px; box-sizing: border-box; }
+.swatch.tide { background: var(--ink); }
+#station-list { columns: 3 260px; list-style: none; padding: 0; margin: 8px 0; font-size: 14px; }
+#station-list button { background: none; border: 0; padding: 3px 0; color: #1f5fb4; cursor: pointer; text-align: left; font: inherit; text-decoration: underline; }
+dialog { width: 96vw; height: 94vh; max-width: none; max-height: none; padding: 0; border: 1px solid var(--ink2); border-radius: 6px; }
+dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+.dlg { display: flex; flex-direction: column; height: 100%; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.bar label { display: flex; flex-direction: column; gap: 2px; color: var(--ink2); }
+.bar input[type=number] { width: 64px; }
+.bar select#station-select { max-width: 260px; }
+.bar .check { flex-direction: row; align-items: center; gap: 6px; }
+.bar .spacer { flex: 1; }
+.legend-bar { display: flex; flex-wrap: wrap; gap: 4px 22px; align-items: center; padding: 6px 14px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--ink2); }
+.legend-bar .item { display: inline-flex; align-items: center; gap: 6px; }
+.legend-bar svg { display: block; }
+.charts { flex: 1; overflow: auto; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: 4px 12px; padding: 8px 14px; }
+.chart { min-height: 0; display: flex; flex-direction: column; }
+.plot { flex: 1 1 0; min-height: 280px; }
+.notes { font-size: 12px; color: var(--ink2); min-height: 16px; }
+.none { color: var(--ink2); text-align: center; margin-top: 30%; }
+@media (max-width: 800px) { .charts { grid-template-columns: 1fr; grid-auto-rows: 420px; } }
+</style>
+</head>
+<body>
+<h1>$title</h1>
+<p class="lede">Click a station to see its charts: a year's daily mean with its daily low to high (or hourly values when zoomed in) against what is normal for each day. Choose "Difference from normal" to see how far a year is above or below normal. Drag on a chart to zoom, and double-click to go back to the full year. <a href="$table_href">Monthly average table</a></p>
+<p class="legend"><span class="swatch tide"></span>Tide station (NOAA CO-OPS)<span class="swatch"></span>Buoy (NOAA NDBC)</p>
+<div id="map" role="region" aria-label="Map of stations"></div>
+<h2 style="font-size:16px">Stations</h2>
+<ul id="station-list"></ul>
+<p class="lede">Data comes from NOAA NDBC and NOAA CO-OPS. This project is not affiliated with or endorsed by NOAA. <a href="https://github.com/hslord/coastal-water-temp-rebuild">Source code and data on GitHub</a></p>
+
+<dialog id="dialog" aria-label="Trend charts">
+<div class="dlg">
+  <div class="bar">
+    <label>Station <select id="station-select"></select></label>
+    <label>View <select id="view"><option value="through">Through the year</option><option value="byyear">By year</option></select></label>
+    <label>Year <select id="year"></select></label>
+    <label>Compare with <select id="compare-year"><option value="">None</option></select></label>
+    <label>Normal and bands: from year <input type="number" id="from-year" min="1950" max="2100" placeholder="first"></label>
+    <label>to year <input type="number" id="to-year" min="1950" max="2100" placeholder="last"></label>
+    <label>Time span <select id="span"><option value="year">Full year</option><option value="6m">6 months</option><option value="3m">3 months</option><option value="1m">1 month</option><option value="2w">2 weeks</option><option value="1w">1 week</option><option value="3d">3 days</option><option value="custom">Custom (zoomed)</option></select></label>
+    <label>Starting <span><select id="start-month"><option value="1">Jan</option><option value="2">Feb</option><option value="3">Mar</option><option value="4">Apr</option><option value="5">May</option><option value="6">Jun</option><option value="7">Jul</option><option value="8">Aug</option><option value="9">Sep</option><option value="10">Oct</option><option value="11">Nov</option><option value="12">Dec</option></select> <input type="number" id="start-day" min="1" max="31" value="1"></span></label>
+    <label>Show <select id="show"><option value="values">Values</option><option value="anomaly">Difference from normal</option></select></label>
+    <label>Values <select id="resolution"><option value="auto" id="auto-option">Auto (hourly when zoomed in)</option><option value="daily">Daily</option><option value="hourly">Hourly</option></select></label>
+    <span class="spacer"></span>
+    <button type="button" id="reset">Reset</button>
+    <a id="station-link" href="#" target="_blank" rel="noopener">Station page</a>
+    <button type="button" id="close">Close</button>
+  </div>
+  <div class="legend-bar" id="legend" aria-label="Legend"></div>
+  <div class="charts" id="charts">
+    <div class="chart"><div class="plot" id="chart-water_temp"></div><div class="notes" id="notes-water_temp"></div></div>
+    <div class="chart"><div class="plot" id="chart-air_temp"></div><div class="notes" id="notes-air_temp"></div></div>
+    <div class="chart"><div class="plot" id="chart-wind"></div><div class="notes" id="notes-wind"></div></div>
+    <div class="chart"><div class="plot" id="chart-water_level"></div><div class="notes" id="notes-water_level"></div></div>
+  </div>
+</div>
+</dialog>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin=""></script>
+<script src="https://cdn.plot.ly/plotly-basic-2.35.2.min.js" integrity="sha384-wQ3lfCxuvLfhHGiSdHF5+e3NZ1zNwEMd8/nII+K7VKChF9llO/OwOcn/aVRkB7az" crossorigin="anonymous"></script>
+<script>window.MAP_PAGE = $page_json;</script>
+<script src="assets/trend_logic.js"></script>
+<script src="assets/trend_map.js"></script>
+</body>
+</html>

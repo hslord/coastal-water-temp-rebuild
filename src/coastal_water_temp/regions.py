@@ -10,6 +10,8 @@ class Station:
     id: str
     source: str
     name: str
+    lat: float
+    lon: float
 
 
 @dataclass(frozen=True)
@@ -25,7 +27,10 @@ def load_region(path, settings) -> Region:
     (NDBC first, then CO-OPS), each source by ID."""
     order = list(settings.sources)
     data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
-    stations = [Station(s["id"], s["source"], s["name"]) for s in data["stations"]]
+    for s in data["stations"]:
+        if "lat" not in s or "lon" not in s:
+            raise ValueError(f"station {s.get('id')}: lat and lon are required")
+    stations = [Station(s["id"], s["source"], s["name"], float(s["lat"]), float(s["lon"])) for s in data["stations"]]
     for s in stations:
         if s.source not in order:
             raise ValueError(f"station {s.id}: unknown source {s.source!r}")

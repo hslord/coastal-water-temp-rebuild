@@ -100,3 +100,36 @@ def test_blocked_status_raises_blocked_error(status):
         ndbc.latest("44007", SETTINGS, get=lambda url: resp(status=status))
     with pytest.raises(BlockedError):
         ndbc.hourly_history("44007", 2024, SETTINGS, get=lambda url: resp(status=status))
+
+
+def test_air_temp_and_wind_come_from_the_same_file_in_the_right_units():
+    text = "#YY  MM DD hh mm WSPD ATMP WTMP\n2024 01 01 00 00 2.0 10.0 5.0\n2024 01 01 00 10 4.0 20.0 5.0\n"
+    gz = gzip.compress(text.encode())
+    air = ndbc.hourly_history("44007", 2024, SETTINGS, get=lambda url: resp(content=gz), feature="air_temp")
+    wind = ndbc.hourly_history("44007", 2024, SETTINGS, get=lambda url: resp(content=gz), feature="wind")
+    assert air == [(utc(2024, 1, 1, 0), pytest.approx(15.0 * 9 / 5 + 32))]
+    assert wind == [(utc(2024, 1, 1, 0), pytest.approx(3.0 * 1.944))]
+
+
+def test_missing_markers_are_per_column():
+    text = "#YY  MM DD hh mm WSPD ATMP WTMP\n2024 01 01 00 00 99.0 999.0 5.0\n2024 01 01 01 00 4.0 3.0 999.0\n"
+    wind = list(ndbc.parse(text, "WSPD", 99.0))
+    assert [v for _, v in wind] == [4.0]
+    assert [v for _, v in ndbc.parse(text, "ATMP", 999.0)] == [3.0]
+    assert [v for _, v in ndbc.parse(text)] == [5.0]
+
+
+def test_realtime_hourly_gives_every_feature_from_one_request():
+    text = "#YY  MM DD hh mm WSPD ATMP WTMP\n#yr  mo dy hr mn m/s degC degC\n2026 11 09 02 30 4.0 MM 10.0\n2026 11 09 02 00 2.0 5.0 10.0\n"
+    calls = []
+    out = ndbc.realtime_hourly("44007", SETTINGS, get=lambda url: calls.append(url) or resp(text=text))
+    assert len(calls) == 1
+    assert out["wind"] == [(utc(2026, 11, 9, 2), pytest.approx(3.0 * 1.944))]
+    assert out["air_temp"] == [(utc(2026, 11, 9, 2), pytest.approx(5.0 * 9 / 5 + 32))]
+    assert out["water_temp"] == [(utc(2026, 11, 9, 2), pytest.approx(50.0))]
+
+
+def test_realtime_hourly_no_file_is_empty_and_failure_raises():
+    assert ndbc.realtime_hourly("44005", SETTINGS, get=lambda url: resp(status=404)) == {}
+    with pytest.raises(RuntimeError):
+        ndbc.realtime_hourly("44007", SETTINGS, get=lambda url: resp(status=500))

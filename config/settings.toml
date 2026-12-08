@@ -9,6 +9,31 @@
 max_gap_f = 15.0
 min_years = 8
 
+[screening.daily_max_gap]
+# The same rule is applied to the daily values when the chart data is built: a day's mean, lowest
+# or highest value is left out when it is this far from the station's median of that statistic for
+# the same calendar day across years (stations with at least min_years years of that day). Stored
+# daily rows are never changed. One gap per feature, in its own unit; a feature not listed here is
+# not screened. The gaps are set high enough to leave out impossible readings but keep real extremes
+# (storms, cold snaps, surges). Units: water_temp and air_temp in degrees F, wind in knots,
+# water_level in feet.
+water_temp = 15.0
+air_temp = 40.0
+wind = 45.0
+water_level = 6.0
+
+[screening.hourly_spike_gap]
+# A second rule for the hourly values, applied when the chart data is built: a value is left out when
+# it differs from the average of the hour before and the hour after by at least this much (a single
+# bad reading between good ones). Both neighbours must be present, so a run of two or more bad hours
+# is not caught. One gap per feature, in its own unit; a feature not listed is not checked. The stored
+# hourly files are never changed. Units: water_temp and air_temp in degrees F, wind in knots,
+# water_level in feet.
+water_temp = 5.0
+air_temp = 12.0
+wind = 20.0
+water_level = 4.0
+
 [display]
 # A station's recent temperature is shown only if its latest reading is newer than this many hours.
 # Older readings are shown as blank cells.
@@ -31,6 +56,33 @@ active_window_days = 365
 # station's first reading, so years before a station began recording return no data.
 first_year = { ndbc = 1970, coops = 1990 }
 
+[daily]
+# The recent job refreshes the current year's daily means. For a CO-OPS station and feature with
+# stored rows it refetches from this many days before the last stored day, to pick up revised
+# values; with none stored it fetches from January 1.
+overlap_days = 7
+# Observed water level is refetched from this many days back every run (verified hourly values
+# lag up to about 44 days, and replace the preliminary 6-minute days stored before them).
+water_level_recheck_days = 60
+
+[hourly]
+# Hourly values are stored (data/hourly/) for every year with data. The monthly job also calculates, from
+# the completed years, the normal, typical range and extremes for each hour of the year (data/hourly_stats/):
+# for each hour it pools the same hour of the day over this many days either side, across all years.
+stats_pool_days = 3
+# A pooled hour needs at least this many values for its statistics to be shown.
+stats_min_values = 30
+# On the map page, "Auto" resolution shows hourly values when the visible time span is shorter than
+# this many weeks (and the year has hourly data), and daily values otherwise. The page shows the number
+# in the Values menu.
+auto_weeks = 4
+
+[byyear]
+# The map page's "By year" view shows one point per year: the average over the visible days. A year counts
+# toward the normal, the typical range and the trend only when it has data on at least this share of
+# those days; other years are drawn as open circles.
+min_coverage = 0.8
+
 [site]
 # The region whose page is also published as the site's home page (index.html).
 home_region = "northern-atlantic-coast"
@@ -39,6 +91,9 @@ home_region = "northern-atlantic-coast"
 # Sent with every data request to identify this project, and how long to wait for a response.
 user_agent = "coastal-water-temp-rebuild"
 timeout_seconds = 60
+# A request that fails with an HTTP 5xx answer, a dropped connection or a timeout is retried after
+# each of these pauses (seconds), then fails. HTTP 403 and 429 are never retried.
+retry_pauses_seconds = [5, 15, 45]
 
 # One section per data source. The order of the sections sets the order of the stations in each
 # table: NDBC buoys first, then CO-OPS stations.
