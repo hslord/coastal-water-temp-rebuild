@@ -133,3 +133,19 @@ def test_realtime_hourly_no_file_is_empty_and_failure_raises():
     assert ndbc.realtime_hourly("44005", SETTINGS, get=lambda url: resp(status=404)) == {}
     with pytest.raises(RuntimeError):
         ndbc.realtime_hourly("44007", SETTINGS, get=lambda url: resp(status=500))
+
+
+def test_realtime_url_uses_capitals_and_history_url_uses_lowercase():
+    assert ndbc.realtime_url("BUZM3", SETTINGS).endswith("/data/realtime2/BUZM3.txt")
+    assert ndbc.realtime_url("buzm3", SETTINGS).endswith("/data/realtime2/BUZM3.txt")
+    assert ndbc.history_url("BUZM3", 2020, SETTINGS).endswith("/data/historical/stdmet/buzm3h2020.txt.gz")
+    assert ndbc.realtime_url("44013", SETTINGS).endswith("/data/realtime2/44013.txt")
+    assert ndbc.history_url("44013", 2020, SETTINGS).endswith("/data/historical/stdmet/44013h2020.txt.gz")
+
+
+def test_the_adapter_asks_for_the_right_file_names_for_a_lettered_station():
+    seen = []
+    ndbc.hourly_history("BUZM3", 2020, SETTINGS, get=lambda url: seen.append(url) or resp(status=404))
+    ndbc.latest("BUZM3", SETTINGS, get=lambda url: seen.append(url) or resp(status=404))
+    ndbc.realtime_hourly("BUZM3", SETTINGS, get=lambda url: seen.append(url) or resp(status=404))
+    assert [u.rsplit("/", 1)[1] for u in seen] == ["buzm3h2020.txt.gz", "BUZM3.txt", "BUZM3.txt"]
