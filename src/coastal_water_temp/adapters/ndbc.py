@@ -34,6 +34,17 @@ def _make_get(settings):
     return get
 
 
+def realtime_url(station_id, settings):
+    """The realtime file is named with the station ID in capitals (BUZM3.txt); a lowercase name is a 404."""
+    return f"{settings.sources['ndbc'].base_url}/data/realtime2/{station_id.upper()}.txt"
+
+
+def history_url(station_id, year, settings):
+    """The yearly files are named with the station ID in lowercase (buzm3h2020.txt.gz); capitals are a 404.
+    Numeric buoy IDs such as 44013 are the same either way."""
+    return f"{settings.sources['ndbc'].base_url}/data/historical/stdmet/{station_id.lower()}h{year}.txt.gz"
+
+
 def c_to_f(c):
     return c * 9 / 5 + 32
 
@@ -84,7 +95,7 @@ def latest(station_id, settings, get=None):
     No realtime file (HTTP 404, as for 44005 and 44018) means no reading. Other failures raise.
     """
     get = get or _make_get(settings)
-    r = get(f"{settings.sources['ndbc'].base_url}/data/realtime2/{station_id}.txt")
+    r = get(realtime_url(station_id, settings))
     if r.status_code == 404:
         return None
     if r.status_code in (403, 429):
@@ -110,7 +121,7 @@ def hourly_history(station_id, year, settings, get=None, cache_dir=None, feature
         raw = path.read_bytes()
     else:
         get = get or _make_get(settings)
-        r = get(f"{settings.sources['ndbc'].base_url}/data/historical/stdmet/{station_id}h{year}.txt.gz")
+        r = get(history_url(station_id, year, settings))
         if r.status_code == 404:
             return []
         if r.status_code in (403, 429):
@@ -140,7 +151,7 @@ def realtime_hourly(station_id, settings, get=None):
     of the newest readings can be incomplete.
     """
     get = get or _make_get(settings)
-    r = get(f"{settings.sources['ndbc'].base_url}/data/realtime2/{station_id}.txt")
+    r = get(realtime_url(station_id, settings))
     if r.status_code == 404:
         return {}
     if r.status_code in (403, 429):

@@ -54,6 +54,13 @@ lat = 41.497
 lon = -70.283
 
 [[stations]]
+id = "BUZM3"
+source = "ndbc"
+name = "Buzzards Bay, MA"
+lat = 41.397
+lon = -71.033
+
+[[stations]]
 id = "8410140"
 source = "coops"
 name = "Eastport"

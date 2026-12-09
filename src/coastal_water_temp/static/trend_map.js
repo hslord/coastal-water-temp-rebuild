@@ -49,9 +49,9 @@
   }).addTo(map);
   var bounds = [];
   PAGE.stations.forEach(function (s) {
-    var buoy = s.source === "ndbc";
+    var ndbc = s.source === "ndbc";  // buoys and coastal stations: hollow markers
     var marker = L.circleMarker([s.lat, s.lon], {
-      radius: 8, weight: 2, color: "#0b0b0b", fillColor: buoy ? "#ffffff" : "#0b0b0b", fillOpacity: 1
+      radius: 8, weight: 2, color: "#0b0b0b", fillColor: ndbc ? "#ffffff" : "#0b0b0b", fillOpacity: 1
     }).addTo(map);
     marker.bindTooltip(s.name + " (" + s.id + ")");
     marker.on("click", function () { openStation(s.id); });
@@ -64,7 +64,7 @@
     var li = document.createElement("li");
     var b = document.createElement("button");
     b.type = "button";
-    b.textContent = s.name + " (" + s.id + ", " + (s.source === "ndbc" ? "buoy" : "tide station") + ")";
+    b.textContent = s.name + " (" + s.id + ", " + (s.source === "ndbc" ? "NDBC buoy or station" : "tide station") + ")";
     b.addEventListener("click", function () { openStation(s.id); });
     li.appendChild(b);
     el("station-list").appendChild(li);

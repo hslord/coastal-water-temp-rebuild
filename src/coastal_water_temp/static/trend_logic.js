@@ -126,7 +126,7 @@
                     low: rel(stats.min[year]), high: rel(stats.max[year])});
       if (n < 0.9 * (last + 1)) {
         notes.push(year + ": data for " + n + " of the " + (last + 1) + " days so far. Gaps are outages; " +
-                   "a buoy's line starts when its realtime data was first stored.");
+                   "an NDBC station's line starts when its realtime data was first stored.");
       }
     });
     return {lines: lines, ribbons: ribbons, typical: b ? b.typical : null, extremes: b ? b.extremes : null,
