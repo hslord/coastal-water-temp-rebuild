@@ -91,8 +91,8 @@ def render_map_page(region, settings, available, at_a_glance=None, ranking=None)
                  "features": available.get(s.id, none)["features"], "hourly": available.get(s.id, none)["hourly"], "hourlyStats": available.get(s.id, none).get("hourlyStats", [])}
                 for s in region.stations]
     page = {"regionId": region.id, "timezone": region.timezone, "autoWeeks": settings.hourly_auto_weeks, "byYearMinCoverage": settings.by_year_min_coverage, "glanceMinCoverage": settings.glance_min_coverage, "glanceDecimals": settings.glance_decimals,
-            "glanceSameWord": settings.glance_same_word, "glanceSummary": list(settings.glance_summary_features),
-            "features": [{"key": k, "title": f.title, "glanceTitle": f.glance_title, "glanceUnit": f.glance_unit, "upWord": f.up_word, "downWord": f.down_word, "summarySubject": f.summary_subject}
+            "glanceSameWord": settings.glance_same_word,
+            "features": [{"key": k, "title": f.title, "glanceTitle": f.glance_title, "glanceUnit": f.glance_unit, "upWord": f.up_word, "downWord": f.down_word}
                          for k, f in settings.features.items()],
             "chart": settings.chart, "trends": ranking or {"start": None, "end": None, "plots": []}, "stations": stations,
             "glance": at_a_glance or {"asOf": {}, "stations": {}, "region": {}}}

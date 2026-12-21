@@ -7,7 +7,7 @@
 // Page data: window.MAP_PAGE.
 (function () {
   "use strict";
-  var PAGE = window.MAP_PAGE;  // {regionId, timezone, autoWeeks, byYearMinCoverage, glanceMinCoverage, glanceDecimals, features: [{key, title, glanceTitle, glanceUnit, upWord, downWord, summarySubject}], chart, trends: {start, end, decimals, confidence, labelChars, labelPad, minYearShare, plots: [{key, title, unit, rows: [{id, name, slope, half, years}]}]}, glanceSameWord, glanceSummary, glance: {asOf, stations, region}, stations: [{id, name, source, lat, lon, url, features, hourly, hourlyStats}]}
+  var PAGE = window.MAP_PAGE;  // {regionId, timezone, autoWeeks, byYearMinCoverage, glanceMinCoverage, glanceDecimals, features: [{key, title, glanceTitle, glanceUnit, upWord, downWord}], chart, trends: {start, end, decimals, confidence, labelChars, labelPad, minYearShare, plots: [{key, title, unit, rows: [{id, name, slope, half, years}]}]}, glanceSameWord, glance: {asOf, stations, region}, stations: [{id, name, source, lat, lon, url, features, hourly, hourlyStats}]}
   var CHART = PAGE.chart;  // settings.toml, chart section
   var FEATURES = PAGE.features.map(function (f) { return {key: f.key, title: f.title}; });
   TrendLogic.configure({minYearsTypical: CHART.min_years_typical, minYearsTrend: CHART.min_years_trend});
@@ -73,14 +73,6 @@
     }).join("");
   }
   el("glance-region").innerHTML = glanceCards(PAGE.glance.region, true);
-  // One sentence above the cards, from the same region numbers
-  el("glance-summary").textContent = PAGE.glanceSummary.map(function (key) {
-    var f = PAGE.features.filter(function (x) { return x.key === key; })[0], g = PAGE.glance.region[key];
-    if (!g) return "";
-    var word = g.diff > 0 ? f.upWord : g.diff < 0 ? f.downWord : PAGE.glanceSameWord;
-    var amount = g.diff === 0 ? "" : Math.abs(g.diff).toFixed(PAGE.glanceDecimals) + " " + f.glanceUnit.trim() + " ";
-    return f.summarySubject + " is " + amount + word + ".";
-  }).filter(Boolean).join(" ");
   (function () {
     var days = Object.keys(PAGE.glance.asOf).map(function (k) { return PAGE.glance.asOf[k]; }).sort();
     el("glance-note").textContent = "Each number is the average of the daily values over the last 365 days (through " +

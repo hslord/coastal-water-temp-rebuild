@@ -33,7 +33,6 @@ baseline_days = 3650
 min_coverage = 0.7
 decimals = 2
 same_word = "same"
-summary_features = ["f"]
 [glance.statistic]
 f = "mean"
 [features.f]
@@ -43,7 +42,6 @@ glance_title = "F card"
 glance_unit = " u"
 up_word = "up"
 down_word = "down"
-summary_subject = "Thing"
 [chart]
 year_a = "#000000"
 [chart.span_days]
@@ -97,7 +95,7 @@ def test_values_are_read_from_the_file(tmp_path):
     assert (s.screening_max_gap_f, s.screening_min_years) == (10.0, 5)
     assert s.recent_window == timedelta(hours=12) and s.active_window == timedelta(days=30)
     assert s.glance_min_coverage == 0.7 and s.glance_recent_days == 365 and s.glance_statistic == {"f": "mean"}
-    assert s.site_name == "N" and s.site_description == "D" and s.glance_summary_features == ("f",) and s.features["f"].summary_subject == "Thing" and s.glance_same_word == "same" and s.features["f"].up_word == "up" and s.trends_label_chars == 22 and s.trends_label_pad == 0.2
+    assert s.site_name == "N" and s.site_description == "D" and s.glance_same_word == "same" and s.features["f"].up_word == "up" and s.trends_label_chars == 22 and s.trends_label_pad == 0.2
     assert s.trends_start_year == 2000 and s.trends["f"].statistic == "max" and s.trends_confidence == 0.95
     assert s.features["f"].glance_unit == " u" and s.chart["span_days"] == {"year": 365} and s.table_months == ("JAN",)
     assert s.first_year == {"a": 1990} and s.home_region == "a-region"
@@ -122,9 +120,3 @@ def test_glance_statistic_and_features_must_list_the_same_features(tmp_path):
     with pytest.raises(ValueError):
         load_settings(p)
 
-
-def test_summary_features_must_be_features(tmp_path):
-    p = tmp_path / "settings.toml"
-    p.write_text(MINIMAL.replace('summary_features = ["f"]', 'summary_features = ["nope"]'))
-    with pytest.raises(ValueError):
-        load_settings(p)

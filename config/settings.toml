@@ -95,8 +95,6 @@ min_coverage = 0.7
 decimals = 2
 # What a card says when the difference is exactly zero (otherwise each feature's up_word or down_word).
 same_word = "the same as the 10-year average"
-# The sentence above the cards says, for each of these features in order, "<summary_subject> is <amount> <up or down word>".
-summary_features = ["water_temp", "water_level"]
 
 [glance.statistic]
 # The daily value that is averaged, one per feature: "mean" (the day's mean) or "max" (the day's highest
@@ -110,14 +108,13 @@ water_level = "max"
 # One section per feature, in the order the pages show them. title: the chart heading. unit: the unit
 # stored with the chart data. glance_title and glance_unit: the heading and short unit on an
 # "At a glance" card. up_word and down_word: what the card says when the last 12 months are above or
-# below the 10-year average. summary_subject: the feature's name in the sentence above the cards.
+# below the 10-year average.
 title = "Water temperature"
 unit = "\u00b0F"
 glance_title = "Water temperature"
 glance_unit = "\u00b0F"
 up_word = "warmer than the 10-year average"
 down_word = "cooler than the 10-year average"
-summary_subject = "Water"
 
 [features.air_temp]
 title = "Air temperature"
@@ -126,7 +123,6 @@ glance_title = "Air temperature"
 glance_unit = "\u00b0F"
 up_word = "warmer than the 10-year average"
 down_word = "cooler than the 10-year average"
-summary_subject = "Air"
 
 [features.wind]
 title = "Wind speed"
@@ -135,7 +131,6 @@ glance_title = "Wind speed"
 glance_unit = " knots"
 up_word = "windier than the 10-year average"
 down_word = "lighter than the 10-year average"
-summary_subject = "Wind"
 
 [features.water_level]
 title = "Water level (observed)"
@@ -144,7 +139,6 @@ glance_title = "Daily high tide"
 glance_unit = " ft"
 up_word = "higher than the 10-year average"
 down_word = "lower than the 10-year average"
-summary_subject = "Daily high tide"
 
 [chart]
 # How the map page's charts look and behave. The selected year is drawn in year_a and the compare year in

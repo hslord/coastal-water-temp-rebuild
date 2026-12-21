@@ -21,7 +21,6 @@ class Feature:
     glance_unit: str
     up_word: str
     down_word: str
-    summary_subject: str
 
 
 @dataclass(frozen=True)
@@ -50,7 +49,6 @@ class Settings:
     glance_min_coverage: float
     glance_decimals: int
     glance_same_word: str
-    glance_summary_features: tuple
     glance_statistic: dict  # feature -> "mean" or "max"
     features: dict  # feature -> Feature, in display order
     chart: dict  # the [chart] section as read (colours, line widths, minimum years, span_days)
@@ -94,8 +92,6 @@ def load_settings(path) -> Settings:
     features = {name: Feature(**values) for name, values in data["features"].items()}
     if set(features) != set(data["glance"]["statistic"]):
         raise ValueError("glance.statistic and features must list the same features")
-    if not set(data["glance"]["summary_features"]) <= set(features):
-        raise ValueError("glance.summary_features must be features")
     return Settings(
         screening_max_gap_f=float(data["screening"]["max_gap_f"]),
         screening_min_years=int(data["screening"]["min_years"]),
@@ -114,7 +110,6 @@ def load_settings(path) -> Settings:
         glance_min_coverage=float(data["glance"]["min_coverage"]),
         glance_decimals=int(data["glance"]["decimals"]),
         glance_same_word=data["glance"]["same_word"],
-        glance_summary_features=tuple(data["glance"]["summary_features"]),
         glance_statistic=dict(data["glance"]["statistic"]),
         features=features,
         chart=data["chart"],

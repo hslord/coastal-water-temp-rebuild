@@ -38,8 +38,6 @@ main.wrap > section { display: flex; flex-direction: column; gap: 12px; min-widt
 .note { font-size: 13px; color: var(--faint); line-height: 1.55; }
 .key { font-size: 13px; }
 
-.summary { margin: 0; font-family: var(--heading-font); font-size: clamp(18px, 2.6vw, 22px); line-height: 1.35; color: var(--ink); max-width: 60ch; text-wrap: pretty; }
-.summary:empty { display: none; }
 .how { font-size: 14px; color: var(--muted); }
 .how summary { cursor: pointer; color: var(--accent); font-weight: 500; padding: 8px 0; min-height: 44px; }
 .how summary:hover { color: var(--accent-ink); }

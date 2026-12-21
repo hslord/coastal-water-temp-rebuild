@@ -127,8 +127,6 @@ def test_table_page_links_to_the_map_page():
 
 
 def test_map_page_lists_every_station_with_coordinates_features_and_station_page_links():
-    import json
-    import re
     html = render_map_page(REGION, SETTINGS, {"8447930": {"features": ["water_temp", "wind"], "hourly": {"wind": [2025, 2026]}, "hourlyStats": ["wind"]}})
     page = json.loads(re.search(r"window.MAP_PAGE = (.*?);</script>", html, re.DOTALL).group(1))
     assert page["regionId"] == "test-coast" and page["timezone"] == "America/New_York"
@@ -191,8 +189,6 @@ def test_pages_carry_a_description_icon_and_link_preview_tags():
         assert 'rel="icon" href="assets/favicon.svg"' in html and 'property="og:title"' in html
 
 
-def test_map_page_has_the_summary_line_and_collapsed_notes():
-    html = render_map_page(REGION, SETTINGS, {})
-    assert 'id="glance-summary"' in html and html.count('<details class="how">') == 2
-    page = json.loads(re.search(r"window.MAP_PAGE = (.*?);</script>", html, re.DOTALL).group(1))
-    assert page["glanceSummary"] == ["water_temp", "water_level"] and page["features"][0]["summarySubject"] == "Water"
+def test_map_page_notes_are_collapsed():
+    assert render_map_page(REGION, SETTINGS, {}).count('<details class="how">') == 2
+
