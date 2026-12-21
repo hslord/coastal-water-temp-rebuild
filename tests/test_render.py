@@ -208,3 +208,10 @@ def test_pop_up_keeps_station_and_year_up_front_and_the_rest_under_advanced_with
     for control in ("view", "compare-year", "from-year", "span", "show", "resolution", "reset"):
         assert f'id="{control}"' in advanced and f'id="{control}"' not in front
     assert 'id="chart-tabs"' in html
+
+
+def test_table_cells_carry_their_column_heading_for_the_phone_layout():
+    html = render_page(REGION, MEANS, 2021, {}, NOW, SETTINGS)
+    first_row = html[html.index("<tbody>"):html.index("</tr>", html.index("<tbody>"))]
+    labels = re.findall(r'<td data-label="([^"]*)"', first_row)
+    assert labels == list(columns(SETTINGS)) and "JAN" in labels

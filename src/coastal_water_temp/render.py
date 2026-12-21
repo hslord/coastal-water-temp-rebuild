@@ -63,20 +63,23 @@ def table_rows(region, means_rows, end_year, recent, now, settings):
     return rows
 
 
-def _cell(tag, text, href):
+def _cell(tag, text, href, label=None):
+    """One table cell. `label` (the column heading) goes in a data-label attribute, which the stylesheet shows
+    beside each value when a phone-width screen lays the rows out as cards."""
     body = escape(text)
     if href:
         body = f'<a href="{escape(href)}">{body}</a>'
-    return f"<{tag}>{body}</{tag}>"
+    attr = f' data-label="{escape(label)}"' if label else ""
+    return f"<{tag}{attr}>{body}</{tag}>"
 
 
 def render_page(region, means_rows, end_year, recent, now, settings):
     title = settings.table_title.format(region=region.title)
-    head = "".join(_cell("th", c, None) for c in columns(settings))
-    body = "\n".join("<tr>" + "".join(_cell("td", t, h) for t, h in row) + "</tr>"
+    labels = columns(settings)
+    head = "".join(_cell("th", c, None) for c in labels)
+    body = "\n".join("<tr>" + "".join(_cell("td", t, h, label) for (t, h), label in zip(row, labels, strict=True)) + "</tr>"
                      for row in table_rows(region, means_rows, end_year, recent, now, settings))
-    content = Template(_read("templates/page.html")).substitute(title=escape(title), head=head, body=body, region_id=escape(region.id),
-                                                                map_href=escape(f"{region.id}-map.html"))
+    content = Template(_read("templates/page.html")).substitute(title=escape(title), head=head, body=body, region_id=escape(region.id))
     return _page(settings, region, title, content, "table", f"Updated {now.day} {now:%b %Y}")
 
 
