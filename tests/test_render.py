@@ -1,3 +1,5 @@
+import json
+import re
 from datetime import UTC, datetime
 from html.parser import HTMLParser
 
@@ -102,16 +104,21 @@ def test_page_has_csv_download_button():
     assert "downloadCsv()" in html and "test-coast.csv" in html
 
 
-def test_home_region_page_is_also_written_as_index(tmp_path):
+def test_home_region_map_page_is_also_written_as_index(tmp_path):
     from dataclasses import replace
 
+    html = render_map_page(REGION, SETTINGS, {})
+    write_map(tmp_path / "a", REGION, html, replace(SETTINGS, home_region="test-coast"))
+    assert (tmp_path / "a" / "index.html").read_text() == html == (tmp_path / "a" / "test-coast-map.html").read_text()
+    write_map(tmp_path / "b", REGION, html, replace(SETTINGS, home_region="other"))
+    assert not (tmp_path / "b" / "index.html").exists() and (tmp_path / "b" / "test-coast-map.html").exists()
+
+
+def test_the_table_page_is_not_the_home_page(tmp_path):
     from coastal_water_temp.render import write_site
 
-    html = render_page(REGION, MEANS, 2021, {}, NOW, SETTINGS)
-    write_site(tmp_path / "a", REGION, html, replace(SETTINGS, home_region="test-coast"))
-    assert (tmp_path / "a" / "index.html").read_text() == html == (tmp_path / "a" / "test-coast.html").read_text()
-    write_site(tmp_path / "b", REGION, html, replace(SETTINGS, home_region="other"))
-    assert not (tmp_path / "b" / "index.html").exists() and (tmp_path / "b" / "test-coast.html").exists()
+    write_site(tmp_path, REGION, render_page(REGION, MEANS, 2021, {}, NOW, SETTINGS))
+    assert (tmp_path / "test-coast.html").exists() and not (tmp_path / "index.html").exists()
 
 
 def test_table_page_links_to_the_map_page():
@@ -145,7 +152,7 @@ def test_map_page_data_cannot_close_the_script_tag():
 
 
 def test_write_map_writes_the_page_and_its_scripts(tmp_path):
-    write_map(tmp_path, REGION, render_map_page(REGION, SETTINGS, {}))
+    write_map(tmp_path, REGION, render_map_page(REGION, SETTINGS, {}), SETTINGS)
     assert (tmp_path / "test-coast-map.html").exists()
     for name in ("trend_logic.js", "trend_map.js"):
         assert (tmp_path / "assets" / name).stat().st_size > 1000
@@ -172,7 +179,20 @@ def test_map_page_heading_and_data_date_come_from_the_glance_dates():
 def test_the_stylesheet_is_written_with_each_page(tmp_path):
     from coastal_water_temp.render import write_site
 
-    write_site(tmp_path / "a", REGION, "<html></html>", SETTINGS)
+    write_site(tmp_path / "a", REGION, "<html></html>")
     assert (tmp_path / "a" / "assets" / "site.css").stat().st_size > 1000
-    write_map(tmp_path / "b", REGION, "<html></html>")
-    assert (tmp_path / "b" / "assets" / "site.css").exists()
+    write_map(tmp_path / "b", REGION, "<html></html>", SETTINGS)
+    assert (tmp_path / "b" / "assets" / "site.css").exists() and (tmp_path / "b" / "assets" / "favicon.svg").exists()
+
+
+def test_pages_carry_a_description_icon_and_link_preview_tags():
+    for html in (render_page(REGION, MEANS, 2021, {}, NOW, SETTINGS), render_map_page(REGION, SETTINGS, {})):
+        assert f'<meta name="description" content="{SETTINGS.site_description}">' in html
+        assert 'rel="icon" href="assets/favicon.svg"' in html and 'property="og:title"' in html
+
+
+def test_map_page_has_the_summary_line_and_collapsed_notes():
+    html = render_map_page(REGION, SETTINGS, {})
+    assert 'id="glance-summary"' in html and html.count('<details class="how">') == 2
+    page = json.loads(re.search(r"window.MAP_PAGE = (.*?);</script>", html, re.DOTALL).group(1))
+    assert page["glanceSummary"] == ["water_temp", "water_level"] and page["features"][0]["summarySubject"] == "Water"

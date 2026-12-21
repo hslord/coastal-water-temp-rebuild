@@ -172,7 +172,7 @@ def run(region_path, data_dir="data", site_dir="site", now=None, settings=None, 
         for year in sorted({t.year for t, _ in values}):
             path = hourly.hourly_path(data_dir, region.id, station, feature, year)
             hourly.write_hourly(path, year, hourly.set_values(hourly.read_hourly(path), year, values))
-    write_site(site_dir, region, render_page(region, rows, end_year, recent, now, settings), settings)
+    write_site(site_dir, region, render_page(region, rows, end_year, recent, now, settings))
     build_map(site_dir, data_dir, region, settings)
     return warnings
 

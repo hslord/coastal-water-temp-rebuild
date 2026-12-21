@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from coastal_water_temp import glance, trend_data, trends
 from coastal_water_temp.means import aggregate
 
-STATIC = ("site.css", "trend_logic.js", "trend_map.js")
+STATIC = ("site.css", "favicon.svg", "trend_logic.js", "trend_map.js")
 
 
 def _read(name):
@@ -22,7 +22,7 @@ def _page(settings, region, title, content, active, updated="", head_extra="", s
     around `content`. `active` is "map" or "table", the navigation entry marked as the current page."""
     current = ' aria-current="page"'
     return Template(_read("templates/base.html")).substitute(
-        title=escape(f"{title} - {settings.site_name}"), fonts_url=escape(settings.site_fonts_url), head_extra=head_extra,
+        title=escape(f"{title} - {settings.site_name}"), description=escape(settings.site_description), fonts_url=escape(settings.site_fonts_url), head_extra=head_extra,
         site_name=escape(settings.site_name), nav_map=escape(settings.site_nav_map), nav_table=escape(settings.site_nav_table),
         map_href=escape(f"{region.id}-map.html"), table_href=escape(f"{region.id}.html"),
         map_current=current if active == "map" else "", table_current=current if active == "table" else "",
@@ -91,8 +91,8 @@ def render_map_page(region, settings, available, at_a_glance=None, ranking=None)
                  "features": available.get(s.id, none)["features"], "hourly": available.get(s.id, none)["hourly"], "hourlyStats": available.get(s.id, none).get("hourlyStats", [])}
                 for s in region.stations]
     page = {"regionId": region.id, "timezone": region.timezone, "autoWeeks": settings.hourly_auto_weeks, "byYearMinCoverage": settings.by_year_min_coverage, "glanceMinCoverage": settings.glance_min_coverage, "glanceDecimals": settings.glance_decimals,
-            "glanceSameWord": settings.glance_same_word,
-            "features": [{"key": k, "title": f.title, "glanceTitle": f.glance_title, "glanceUnit": f.glance_unit, "upWord": f.up_word, "downWord": f.down_word}
+            "glanceSameWord": settings.glance_same_word, "glanceSummary": list(settings.glance_summary_features),
+            "features": [{"key": k, "title": f.title, "glanceTitle": f.glance_title, "glanceUnit": f.glance_unit, "upWord": f.up_word, "downWord": f.down_word, "summarySubject": f.summary_subject}
                          for k, f in settings.features.items()],
             "chart": settings.chart, "trends": ranking or {"start": None, "end": None, "plots": []}, "stations": stations,
             "glance": at_a_glance or {"asOf": {}, "stations": {}, "region": {}}}
@@ -106,26 +106,27 @@ def render_map_page(region, settings, available, at_a_glance=None, ranking=None)
                  _read("templates/map_head.html"), scripts)
 
 
-def write_map(site_dir, region, html):
-    """Write <region id>-map.html and the scripts it loads (assets/)."""
+def write_map(site_dir, region, html, settings):
+    """Write <region id>-map.html and the files it loads (assets/), and also index.html (the site's home page)
+    when this is the home region in the settings."""
     out = Path(site_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{region.id}-map.html").write_text(html, encoding="utf-8")
+    if region.id == settings.home_region:
+        (out / "index.html").write_text(html, encoding="utf-8")
     _write_static(out, STATIC)
 
 
-def write_site(site_dir, region, html, settings):
-    """Write <region id>.html, and also index.html when this is the home region in the settings."""
+def write_site(site_dir, region, html):
+    """Write <region id>.html (the monthly table) and the stylesheet and icon it loads."""
     out = Path(site_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{region.id}.html").write_text(html, encoding="utf-8")
-    _write_static(out, ("site.css",))
-    if region.id == settings.home_region:
-        (out / "index.html").write_text(html, encoding="utf-8")
+    _write_static(out, ("site.css", "favicon.svg"))
 
 
 def build_map(site_dir, data_dir, region, settings):
     """Write the per-station chart data and the region's map page."""
     available = trend_data.write_trend_data(site_dir, data_dir, region, settings)
     write_map(site_dir, region, render_map_page(region, settings, available, glance.region_glance(data_dir, region, settings),
-                                                  trends.region_trends(data_dir, region, settings)))
+                                                  trends.region_trends(data_dir, region, settings)), settings)
