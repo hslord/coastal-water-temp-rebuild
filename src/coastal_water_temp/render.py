@@ -17,12 +17,13 @@ def _read(name):
     return resources.files("coastal_water_temp").joinpath(name).read_text(encoding="utf-8")
 
 
-def _page(settings, region, title, content, active, updated="", head_extra="", scripts="", wide=False):
+def _page(settings, region, title, content, active, path, updated="", head_extra="", scripts="", wide=False):
     """A page: the shared header, navigation and footer (templates/base.html, texts in settings, site section)
-    around `content`. `active` is "map", "station" or "table", the navigation entry marked as the current page."""
+    around `content`. `active` is "map", "station" or "table", the navigation entry marked as the current page.
+    `path` is the page's address on the site ("" for the home page); the page names it as its canonical address."""
     current = ' aria-current="page"'
     return Template(_read("templates/base.html")).substitute(
-        title=escape(f"{title} - {settings.site_name}"), description=escape(settings.site_description), fonts_url=escape(settings.site_fonts_url), head_extra=head_extra,
+        canonical=escape(f"{settings.site_url}/{path}"), title=escape(f"{title} - {settings.site_name}"), description=escape(settings.site_description), fonts_url=escape(settings.site_fonts_url), head_extra=head_extra,
         site_name=escape(settings.site_name), nav_map=escape(settings.site_nav_map), nav_station=escape(settings.site_nav_station), nav_table=escape(settings.site_nav_table),
         map_href=escape(f"{region.id}-map.html"), station_href=escape(f"{region.id}-station.html"), table_href=escape(f"{region.id}.html"),
         map_current=current if active == "map" else "", station_current=current if active == "station" else "", table_current=current if active == "table" else "",
@@ -81,7 +82,7 @@ def render_page(region, means_rows, end_year, recent, now, settings):
     body = "\n".join("<tr>" + "".join(_cell("td", t, h, label) for (t, h), label in zip(row, labels, strict=True)) + "</tr>"
                      for row in table_rows(region, means_rows, end_year, recent, now, settings))
     content = Template(_read("templates/page.html")).substitute(title=escape(title), head=head, body=body, region_id=escape(region.id))
-    return _page(settings, region, title, content, "table", f"Updated {now.day} {now:%b %Y}")
+    return _page(settings, region, title, content, "table", f"{region.id}.html", f"Updated {now.day} {now:%b %Y}")
 
 
 def _features_json(settings):
@@ -106,7 +107,8 @@ def render_map_page(region, settings, at_a_glance=None, ranking=None):
     content = Template(_read("templates/map.html")).substitute(heading=escape(settings.site_map_heading), subline=escape(subline),
                                                                table_href=escape(f"{region.id}.html"))
     scripts = Template(_read("templates/map_scripts.html")).substitute(page_json=json.dumps(page).replace("</", "<\\/"))
-    return _page(settings, region, f"Trend charts for {region.title}", content, "map", f"Data through {through}" if through else "",
+    path = "" if region.id == settings.home_region else f"{region.id}-map.html"  # the home region's map page is also the home page
+    return _page(settings, region, f"Trend charts for {region.title}", content, "map", path, f"Data through {through}" if through else "",
                  _read("templates/map_head.html"), scripts)
 
 
@@ -124,7 +126,7 @@ def render_station_page(region, settings, available):
             "glanceSameWord": settings.glance_same_word, "features": _features_json(settings), "chart": settings.chart, "stations": stations}
     content = _read("templates/station.html")
     scripts = Template(_read("templates/station_scripts.html")).substitute(page_json=json.dumps(page).replace("</", "<\\/"))
-    return _page(settings, region, f"Station charts for {region.title}", content, "station", scripts=scripts, wide=True)
+    return _page(settings, region, f"Station charts for {region.title}", content, "station", f"{region.id}-station.html", scripts=scripts, wide=True)
 
 
 def write_map(site_dir, region, html, settings):
@@ -154,9 +156,22 @@ def write_site(site_dir, region, html):
     _write_static(out, ("site.css", "favicon.svg"))
 
 
+def write_search_files(site_dir, settings):
+    """Write sitemap.xml and robots.txt from the pages in the site folder, so every region built so far is listed.
+    The home region's map page is the home page's address, so its own file is left out."""
+    out = Path(site_dir)
+    pages = sorted(p.name for p in out.glob("*.html"))
+    skip = f"{settings.home_region}-map.html"
+    urls = [f"{settings.site_url}/" if name == "index.html" else f"{settings.site_url}/{name}" for name in pages if name != skip]
+    entries = "\n".join(f"  <url><loc>{escape(u)}</loc></url>" for u in urls)
+    (out / "sitemap.xml").write_text(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{entries}\n</urlset>\n', encoding="utf-8")
+    (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {settings.site_url}/sitemap.xml\n", encoding="utf-8")
+
+
 def build_map(site_dir, data_dir, region, settings):
-    """Write the per-station chart data and the region's map page and station page."""
+    """Write the per-station chart data, the region's map page and station page, and the sitemap and robots files."""
     available = trend_data.write_trend_data(site_dir, data_dir, region, settings)
     write_map(site_dir, region, render_map_page(region, settings, glance.region_glance(data_dir, region, settings),
                                                 trends.region_trends(data_dir, region, settings)), settings)
     write_station(site_dir, region, render_station_page(region, settings, available))
+    write_search_files(site_dir, settings)

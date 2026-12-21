@@ -72,6 +72,7 @@ class Settings:
     site_description: str
     site_footer: str
     site_source_url: str
+    site_url: str
     site_fonts_url: str
     user_agent: str
     timeout_seconds: float
@@ -135,6 +136,7 @@ def load_settings(path) -> Settings:
         site_description=data["site"]["description"],
         site_footer=data["site"]["footer"],
         site_source_url=data["site"]["source_url"],
+        site_url=data["site"]["url"].rstrip("/"),
         site_fonts_url=data["site"]["fonts_url"],
         user_agent=data["http"]["user_agent"],
         timeout_seconds=data["http"]["timeout_seconds"],
