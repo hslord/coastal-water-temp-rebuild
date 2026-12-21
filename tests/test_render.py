@@ -1,3 +1,5 @@
+import json
+import re
 from datetime import UTC, datetime
 from html.parser import HTMLParser
 
@@ -56,7 +58,7 @@ def page(recent, now=NOW):
 
 def test_title_columns_and_one_row_per_station_in_config_order():
     p = page({})
-    assert p.caption == "Monthly Average Temperature (°F) for Test Coast"
+    assert p.caption == "Monthly average water temperature (°F), Test Coast"
     assert p.rows[0] == list(columns(SETTINGS))
     assert [r[0] for r in p.rows[1:]] == ["44007", "8447930", "8454049"]
 
@@ -102,16 +104,21 @@ def test_page_has_csv_download_button():
     assert "downloadCsv()" in html and "test-coast.csv" in html
 
 
-def test_home_region_page_is_also_written_as_index(tmp_path):
+def test_home_region_map_page_is_also_written_as_index(tmp_path):
     from dataclasses import replace
 
+    html = render_map_page(REGION, SETTINGS, {})
+    write_map(tmp_path / "a", REGION, html, replace(SETTINGS, home_region="test-coast"))
+    assert (tmp_path / "a" / "index.html").read_text() == html == (tmp_path / "a" / "test-coast-map.html").read_text()
+    write_map(tmp_path / "b", REGION, html, replace(SETTINGS, home_region="other"))
+    assert not (tmp_path / "b" / "index.html").exists() and (tmp_path / "b" / "test-coast-map.html").exists()
+
+
+def test_the_table_page_is_not_the_home_page(tmp_path):
     from coastal_water_temp.render import write_site
 
-    html = render_page(REGION, MEANS, 2021, {}, NOW, SETTINGS)
-    write_site(tmp_path / "a", REGION, html, replace(SETTINGS, home_region="test-coast"))
-    assert (tmp_path / "a" / "index.html").read_text() == html == (tmp_path / "a" / "test-coast.html").read_text()
-    write_site(tmp_path / "b", REGION, html, replace(SETTINGS, home_region="other"))
-    assert not (tmp_path / "b" / "index.html").exists() and (tmp_path / "b" / "test-coast.html").exists()
+    write_site(tmp_path, REGION, render_page(REGION, MEANS, 2021, {}, NOW, SETTINGS))
+    assert (tmp_path / "test-coast.html").exists() and not (tmp_path / "index.html").exists()
 
 
 def test_table_page_links_to_the_map_page():
@@ -120,8 +127,6 @@ def test_table_page_links_to_the_map_page():
 
 
 def test_map_page_lists_every_station_with_coordinates_features_and_station_page_links():
-    import json
-    import re
     html = render_map_page(REGION, SETTINGS, {"8447930": {"features": ["water_temp", "wind"], "hourly": {"wind": [2025, 2026]}, "hourlyStats": ["wind"]}})
     page = json.loads(re.search(r"window.MAP_PAGE = (.*?);</script>", html, re.DOTALL).group(1))
     assert page["regionId"] == "test-coast" and page["timezone"] == "America/New_York"
@@ -145,7 +150,68 @@ def test_map_page_data_cannot_close_the_script_tag():
 
 
 def test_write_map_writes_the_page_and_its_scripts(tmp_path):
-    write_map(tmp_path, REGION, render_map_page(REGION, SETTINGS, {}))
+    write_map(tmp_path, REGION, render_map_page(REGION, SETTINGS, {}), SETTINGS)
     assert (tmp_path / "test-coast-map.html").exists()
     for name in ("trend_logic.js", "trend_map.js"):
         assert (tmp_path / "assets" / name).stat().st_size > 1000
+
+
+def test_both_pages_share_the_header_navigation_and_footer_from_settings():
+    table = render_page(REGION, MEANS, 2021, {}, NOW, SETTINGS)
+    map_page = render_map_page(REGION, SETTINGS, {})
+    for html in (table, map_page):
+        assert f'class="wordmark" href="index.html">{SETTINGS.site_name}<' in html
+        assert 'href="test-coast-map.html"' in html and 'href="test-coast.html"' in html
+        assert SETTINGS.site_footer in html and SETTINGS.site_source_url in html and 'href="assets/site.css"' in html
+    assert f'href="test-coast.html" aria-current="page">{SETTINGS.site_nav_table}' in table
+    assert f'href="test-coast-map.html" aria-current="page">{SETTINGS.site_nav_map}' in map_page
+    assert "Updated 15 Jan 2026" in table
+
+
+def test_map_page_heading_and_data_date_come_from_the_glance_dates():
+    glance = {"asOf": {"water_temp": "2026-12-20", "wind": "2026-12-18"}, "stations": {}, "region": {}}
+    html = render_map_page(REGION, SETTINGS, {}, glance)
+    assert SETTINGS.site_map_heading in html and "Data through 20 Dec 2026" in html and "to 20 Dec 2026," in html
+
+
+def test_the_stylesheet_is_written_with_each_page(tmp_path):
+    from coastal_water_temp.render import write_site
+
+    write_site(tmp_path / "a", REGION, "<html></html>")
+    assert (tmp_path / "a" / "assets" / "site.css").stat().st_size > 1000
+    write_map(tmp_path / "b", REGION, "<html></html>", SETTINGS)
+    assert (tmp_path / "b" / "assets" / "site.css").exists() and (tmp_path / "b" / "assets" / "favicon.svg").exists()
+
+
+def test_pages_carry_a_description_icon_and_link_preview_tags():
+    for html in (render_page(REGION, MEANS, 2021, {}, NOW, SETTINGS), render_map_page(REGION, SETTINGS, {})):
+        assert f'<meta name="description" content="{SETTINGS.site_description}">' in html
+        assert 'rel="icon" href="assets/favicon.svg"' in html and 'property="og:title"' in html
+
+
+def test_map_page_notes_are_collapsed():
+    assert render_map_page(REGION, SETTINGS, {}).count('<details class="how">') == 2
+
+
+def test_station_pop_up_has_a_title_row_with_the_noaa_link_and_close():
+    html = render_map_page(REGION, SETTINGS, {})
+    head = html[html.index('class="dlg-head"'):html.index('class="bar"')]
+    assert 'id="dlg-name"' in head and 'id="station-link"' in head and 'id="close"' in head
+    assert 'id="station-link"' not in html[html.index('class="bar"'):]
+
+
+def test_pop_up_keeps_station_and_year_up_front_and_the_rest_under_advanced_with_chart_tabs():
+    html = render_map_page(REGION, SETTINGS, {})
+    bar = html[html.index('class="bar"'):html.index('id="glance-station"')]
+    front, advanced = bar[:bar.index('id="advanced"')], bar[bar.index('id="advanced"'):]
+    assert 'id="station-select"' in front and 'id="year"' in front and 'id="advanced-toggle"' in front
+    for control in ("view", "compare-year", "from-year", "span", "show", "resolution", "reset"):
+        assert f'id="{control}"' in advanced and f'id="{control}"' not in front
+    assert 'id="chart-tabs"' in html
+
+
+def test_table_cells_carry_their_column_heading_for_the_phone_layout():
+    html = render_page(REGION, MEANS, 2021, {}, NOW, SETTINGS)
+    first_row = html[html.index("<tbody>"):html.index("</tr>", html.index("<tbody>"))]
+    labels = re.findall(r'<td data-label="([^"]*)"', first_row)
+    assert labels == list(columns(SETTINGS)) and "JAN" in labels

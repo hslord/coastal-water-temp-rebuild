@@ -19,6 +19,8 @@ class Feature:
     unit: str
     glance_title: str
     glance_unit: str
+    up_word: str
+    down_word: str
 
 
 @dataclass(frozen=True)
@@ -46,6 +48,7 @@ class Settings:
     glance_baseline_days: int
     glance_min_coverage: float
     glance_decimals: int
+    glance_same_word: str
     glance_statistic: dict  # feature -> "mean" or "max"
     features: dict  # feature -> Feature, in display order
     chart: dict  # the [chart] section as read (colours, line widths, minimum years, span_days)
@@ -53,11 +56,22 @@ class Settings:
     trends_min_year_share: float
     trends_confidence: float
     trends_decimals: int
+    trends_label_chars: int
+    trends_label_pad: float
     trends: dict  # feature -> TrendPlot, in display order
+    table_title: str
     table_columns: tuple
     table_months: tuple
     water_level_recheck_days: int
     home_region: str
+    site_name: str
+    site_nav_map: str
+    site_nav_table: str
+    site_map_heading: str
+    site_description: str
+    site_footer: str
+    site_source_url: str
+    site_fonts_url: str
     user_agent: str
     timeout_seconds: float
     retry_pauses: tuple
@@ -96,6 +110,7 @@ def load_settings(path) -> Settings:
         glance_baseline_days=int(data["glance"]["baseline_days"]),
         glance_min_coverage=float(data["glance"]["min_coverage"]),
         glance_decimals=int(data["glance"]["decimals"]),
+        glance_same_word=data["glance"]["same_word"],
         glance_statistic=dict(data["glance"]["statistic"]),
         features=features,
         chart=data["chart"],
@@ -103,11 +118,22 @@ def load_settings(path) -> Settings:
         trends_min_year_share=float(data["trends"]["min_year_share"]),
         trends_confidence=float(data["trends"]["confidence"]),
         trends_decimals=int(data["trends"]["decimals"]),
+        trends_label_chars=int(data["trends"]["label_chars"]),
+        trends_label_pad=float(data["trends"]["label_pad"]),
         trends={k: TrendPlot(**v) for k, v in data["trends"].items() if isinstance(v, dict)},
+        table_title=data["table"]["title"],
         table_columns=tuple(data["table"]["columns"]),
         table_months=tuple(data["table"]["months"]),
         water_level_recheck_days=int(data["daily"]["water_level_recheck_days"]),
         home_region=data["site"]["home_region"],
+        site_name=data["site"]["name"],
+        site_nav_map=data["site"]["nav_map"],
+        site_nav_table=data["site"]["nav_table"],
+        site_map_heading=data["site"]["map_heading"],
+        site_description=data["site"]["description"],
+        site_footer=data["site"]["footer"],
+        site_source_url=data["site"]["source_url"],
+        site_fonts_url=data["site"]["fonts_url"],
         user_agent=data["http"]["user_agent"],
         timeout_seconds=data["http"]["timeout_seconds"],
         retry_pauses=tuple(float(x) for x in data["http"]["retry_pauses_seconds"]),

@@ -93,6 +93,8 @@ recent_days = 365
 baseline_days = 3650
 min_coverage = 0.7
 decimals = 2
+# What a card says when the difference is exactly zero (otherwise each feature's up_word or down_word).
+same_word = "the same as the 10-year average"
 
 [glance.statistic]
 # The daily value that is averaged, one per feature: "mean" (the day's mean) or "max" (the day's highest
@@ -105,43 +107,59 @@ water_level = "max"
 [features.water_temp]
 # One section per feature, in the order the pages show them. title: the chart heading. unit: the unit
 # stored with the chart data. glance_title and glance_unit: the heading and short unit on an
-# "At a glance" card.
+# "At a glance" card. up_word and down_word: what the card says when the last 12 months are above or
+# below the 10-year average.
 title = "Water temperature"
 unit = "\u00b0F"
 glance_title = "Water temperature"
 glance_unit = "\u00b0F"
+up_word = "warmer than the 10-year average"
+down_word = "cooler than the 10-year average"
 
 [features.air_temp]
 title = "Air temperature"
 unit = "\u00b0F"
 glance_title = "Air temperature"
 glance_unit = "\u00b0F"
+up_word = "warmer than the 10-year average"
+down_word = "cooler than the 10-year average"
 
 [features.wind]
 title = "Wind speed"
 unit = "knots"
 glance_title = "Wind speed"
 glance_unit = " knots"
+up_word = "windier than the 10-year average"
+down_word = "lighter than the 10-year average"
 
 [features.water_level]
 title = "Water level (observed)"
 unit = "feet above MLLW"
 glance_title = "Daily high tide"
 glance_unit = " ft"
+up_word = "higher than the 10-year average"
+down_word = "lower than the 10-year average"
 
 [chart]
 # How the map page's charts look and behave. The selected year is drawn in year_a and the compare year in
 # year_b; the bands and the normal line are gray. A day needs min_years_typical years of data to have a
 # typical range, and the by-year trend line needs min_years_trend years. Line widths are in pixels.
-year_a = "#2a78d6"
-year_b = "#eb6834"
-typical_fill = "#c9c7c0"
-extremes_fill = "#e8e7e2"
-normal_color = "#6b6a66"
+year_a = "#1B6A8F"
+year_b = "#C8651B"
+typical_fill = "#C6D4DD"
+extremes_fill = "#E3EBF0"
+normal_color = "#4A5B68"
 line_width_mean = 2.6
 line_width_hourly = 1.8
-trend_clear = "#2a78d6"
-trend_unclear = "#c9c7c0"
+trend_clear = "#1B6A8F"
+trend_unclear = "#C3CDD5"
+font_family = "Inter, system-ui, sans-serif"
+heading_font_family = "Space Grotesk, Inter, system-ui, sans-serif"
+ink_color = "#12202B"
+title_color = "#0B2A43"
+muted_color = "#4A5B68"
+grid_color = "#E6ECF0"
+surface_color = "#FFFFFF"
 min_years_typical = 3
 min_years_trend = 8
 
@@ -166,6 +184,10 @@ start_year = 2000
 min_year_share = 0.8
 confidence = 0.95
 decimals = 2
+# Station names on the plots are cut to this many characters (the tooltip has the full name).
+label_chars = 22
+# Room left past the longest bar on each side, as a share of the bars' full width, so value labels fit.
+label_pad = 0.2
 
 [trends.water_temp]
 # One section per plot, in the order the page shows them. statistic: the daily value that is averaged
@@ -180,13 +202,26 @@ title = "Daily high tide: change per decade"
 unit = "ft per decade"
 
 [table]
-# The column headings of the monthly table page. The month headings follow the four fixed ones.
+# The monthly table page's heading ({region} is the region's title) and its column headings. The month headings
+# follow the four fixed ones.
+title = "Monthly average water temperature (\u00b0F), {region}"
 columns = ["Station ID", "Station name", "Recent temperature (\u00b0F)", "Observation time"]
 months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
 
 [site]
 # The region whose page is also published as the site's home page (index.html).
 home_region = "northern-atlantic-coast"
+# The site name in the header, the navigation labels, the map page's main heading, the description shown
+# in search results and link previews, and the footer text shown on every page. fonts_url is the stylesheet that loads the page fonts (Space Grotesk for headings,
+# Inter for text); source_url is the "Source code and data" link in the footer.
+name = "The Tempist"
+nav_map = "Map"
+nav_table = "Water Temperature Table"
+map_heading = "Trends at a Glance"
+description = "How coastal water temperature, air temperature, wind and high tides compare with the last ten years, for stations along the Northern Atlantic coast."
+footer = "Data from NOAA NDBC and NOAA CO-OPS. This site is not affiliated with or endorsed by NOAA. Not for navigation or safety decisions."
+source_url = "https://github.com/hslord/coastal-water-temp-rebuild"
+fonts_url = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap"
 
 [http]
 # Sent with every data request to identify this project, and how long to wait for a response.

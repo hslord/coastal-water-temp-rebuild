@@ -124,7 +124,7 @@ def run(region_path, data_dir="data", cache_dir="cache", site_dir="site", now=No
     for (station, feature, year), values in hourly_out.items():
         hourly.write_hourly(hourly.hourly_path(data_dir, region.id, station, feature, year), year, values)
     hourly_stats.refresh(data_dir, region, settings, end_year)  # the hourly normal, typical range and extremes
-    write_site(site_dir, region, render_page(region, results["water_temp"][0], end_year, recent, now, settings), settings)
+    write_site(site_dir, region, render_page(region, results["water_temp"][0], end_year, recent, now, settings))
     build_map(site_dir, data_dir, region, settings)
     return end_year, n_new
 

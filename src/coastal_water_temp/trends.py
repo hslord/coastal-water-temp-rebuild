@@ -59,7 +59,7 @@ def region_trends(data_dir, region, settings):
     with each plot's stations sorted from the largest change down. A plot with no ranked stations has no rows."""
     names = {s.id: s.name for s in region.stations}
     out = {"start": settings.trends_start_year, "end": None, "decimals": settings.trends_decimals,
-           "confidence": settings.trends_confidence, "minYearShare": settings.trends_min_year_share, "plots": []}
+           "confidence": settings.trends_confidence, "labelChars": settings.trends_label_chars, "labelPad": settings.trends_label_pad, "minYearShare": settings.trends_min_year_share, "plots": []}
     for feature, plot in settings.trends.items():
         rows = daily.read_daily(daily.daily_path(data_dir, region.id, feature))
         gap = settings.screening_daily_max_gap.get(feature)
