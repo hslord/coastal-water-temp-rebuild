@@ -14,6 +14,21 @@ class Source:
 
 
 @dataclass(frozen=True)
+class Feature:
+    title: str
+    unit: str
+    glance_title: str
+    glance_unit: str
+
+
+@dataclass(frozen=True)
+class TrendPlot:
+    statistic: str
+    title: str
+    unit: str
+
+
+@dataclass(frozen=True)
 class Settings:
     screening_max_gap_f: float
     screening_min_years: int
@@ -27,6 +42,20 @@ class Settings:
     hourly_stats_min_values: int
     hourly_auto_weeks: int
     by_year_min_coverage: float
+    glance_recent_days: int
+    glance_baseline_days: int
+    glance_min_coverage: float
+    glance_decimals: int
+    glance_statistic: dict  # feature -> "mean" or "max"
+    features: dict  # feature -> Feature, in display order
+    chart: dict  # the [chart] section as read (colours, line widths, minimum years, span_days)
+    trends_start_year: int
+    trends_min_year_share: float
+    trends_confidence: float
+    trends_decimals: int
+    trends: dict  # feature -> TrendPlot, in display order
+    table_columns: tuple
+    table_months: tuple
     water_level_recheck_days: int
     home_region: str
     user_agent: str
@@ -47,6 +76,9 @@ def load_settings(path) -> Settings:
     missing = set(sources) - set(first_year)
     if missing:
         raise ValueError(f"history.first_year has no entry for: {sorted(missing)}")
+    features = {name: Feature(**values) for name, values in data["features"].items()}
+    if set(features) != set(data["glance"]["statistic"]):
+        raise ValueError("glance.statistic and features must list the same features")
     return Settings(
         screening_max_gap_f=float(data["screening"]["max_gap_f"]),
         screening_min_years=int(data["screening"]["min_years"]),
@@ -60,6 +92,20 @@ def load_settings(path) -> Settings:
         hourly_stats_min_values=int(data["hourly"]["stats_min_values"]),
         hourly_auto_weeks=int(data["hourly"]["auto_weeks"]),
         by_year_min_coverage=float(data["byyear"]["min_coverage"]),
+        glance_recent_days=int(data["glance"]["recent_days"]),
+        glance_baseline_days=int(data["glance"]["baseline_days"]),
+        glance_min_coverage=float(data["glance"]["min_coverage"]),
+        glance_decimals=int(data["glance"]["decimals"]),
+        glance_statistic=dict(data["glance"]["statistic"]),
+        features=features,
+        chart=data["chart"],
+        trends_start_year=int(data["trends"]["start_year"]),
+        trends_min_year_share=float(data["trends"]["min_year_share"]),
+        trends_confidence=float(data["trends"]["confidence"]),
+        trends_decimals=int(data["trends"]["decimals"]),
+        trends={k: TrendPlot(**v) for k, v in data["trends"].items() if isinstance(v, dict)},
+        table_columns=tuple(data["table"]["columns"]),
+        table_months=tuple(data["table"]["months"]),
         water_level_recheck_days=int(data["daily"]["water_level_recheck_days"]),
         home_region=data["site"]["home_region"],
         user_agent=data["http"]["user_agent"],

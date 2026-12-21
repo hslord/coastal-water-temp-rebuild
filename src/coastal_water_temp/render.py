@@ -6,11 +6,14 @@ from pathlib import Path
 from string import Template
 from zoneinfo import ZoneInfo
 
-from coastal_water_temp import trend_data
+from coastal_water_temp import glance, trend_data, trends
 from coastal_water_temp.means import aggregate
 
-MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
-COLUMNS = ("Station ID", "Station name", "Recent temperature (°F)", "Observation time", *MONTHS)
+
+def columns(settings):
+    """The table's column headings: the fixed ones, then the months (both in settings, table section)."""
+    return (*settings.table_columns, *settings.table_months)
+
 
 
 def table_rows(region, means_rows, end_year, recent, now, settings):
@@ -44,7 +47,7 @@ def _cell(tag, text, href):
 
 def render_page(region, means_rows, end_year, recent, now, settings):
     title = f"Monthly Average Temperature (°F) for {region.title}"
-    head = "".join(_cell("th", c, None) for c in COLUMNS)
+    head = "".join(_cell("th", c, None) for c in columns(settings))
     body = "\n".join("<tr>" + "".join(_cell("td", t, h) for t, h in row) + "</tr>"
                      for row in table_rows(region, means_rows, end_year, recent, now, settings))
     template = resources.files("coastal_water_temp").joinpath("templates/page.html").read_text(encoding="utf-8")
@@ -52,15 +55,20 @@ def render_page(region, means_rows, end_year, recent, now, settings):
                                          map_href=escape(f"{region.id}-map.html"))
 
 
-def render_map_page(region, settings, available):
+def render_map_page(region, settings, available, at_a_glance=None, ranking=None):
     """The map page. `available` is what trend_data.write_trend_data returns: for each station, its
-    features with data and the years with hourly values for each."""
+    features with data and the years with hourly values for each.
+    `at_a_glance` is what glance.region_glance returns (the recent year against the 10 years before).
+    `ranking` is what trends.region_trends returns (the change per decade for the ranking plots)."""
     none = {"features": [], "hourly": {}}
     stations = [{"id": s.id, "name": s.name, "source": s.source, "lat": s.lat, "lon": s.lon,
                  "url": settings.sources[s.source].station_page_url.format(id=s.id),
                  "features": available.get(s.id, none)["features"], "hourly": available.get(s.id, none)["hourly"], "hourlyStats": available.get(s.id, none).get("hourlyStats", [])}
                 for s in region.stations]
-    page = {"regionId": region.id, "timezone": region.timezone, "autoWeeks": settings.hourly_auto_weeks, "byYearMinCoverage": settings.by_year_min_coverage, "stations": stations}
+    page = {"regionId": region.id, "timezone": region.timezone, "autoWeeks": settings.hourly_auto_weeks, "byYearMinCoverage": settings.by_year_min_coverage, "glanceMinCoverage": settings.glance_min_coverage, "glanceDecimals": settings.glance_decimals,
+            "features": [{"key": k, "title": f.title, "glanceTitle": f.glance_title, "glanceUnit": f.glance_unit} for k, f in settings.features.items()],
+            "chart": settings.chart, "trends": ranking or {"start": None, "end": None, "plots": []}, "stations": stations,
+            "glance": at_a_glance or {"asOf": {}, "stations": {}, "region": {}}}
     template = resources.files("coastal_water_temp").joinpath("templates/map.html").read_text(encoding="utf-8")
     return Template(template).substitute(title=escape(f"Trend charts for {region.title}"), table_href=escape(f"{region.id}.html"),
                                          page_json=json.dumps(page).replace("</", "<\\/"))
@@ -87,4 +95,5 @@ def write_site(site_dir, region, html, settings):
 def build_map(site_dir, data_dir, region, settings):
     """Write the per-station chart data and the region's map page."""
     available = trend_data.write_trend_data(site_dir, data_dir, region, settings)
-    write_map(site_dir, region, render_map_page(region, settings, available))
+    write_map(site_dir, region, render_map_page(region, settings, available, glance.region_glance(data_dir, region, settings),
+                                                  trends.region_trends(data_dir, region, settings)))

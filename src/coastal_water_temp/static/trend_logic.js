@@ -50,7 +50,10 @@
     return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
   }
 
-  var MIN_YEARS_FOR_TYPICAL = 3;  // a day needs this many years for its typical range
+  // Set once by the page (configure) from settings.toml, chart section: minYearsTypical is how many years a day
+  // needs for its typical range, and minYearsTrend how many years the by-year trend line needs.
+  var RULES = null;
+  function configure(rules) { RULES = rules; }
 
   // The years inside the chosen range
   function yearsInRange(stats, s) {
@@ -74,8 +77,8 @@
       });
       means.sort(function (a, b) { return a - b; });
       out.avg.push(means.length ? mean(means) : null);
-      out.p25.push(means.length >= MIN_YEARS_FOR_TYPICAL ? percentile(means, 0.25) : null);
-      out.p75.push(means.length >= MIN_YEARS_FOR_TYPICAL ? percentile(means, 0.75) : null);
+      out.p25.push(means.length >= RULES.minYearsTypical ? percentile(means, 0.25) : null);
+      out.p75.push(means.length >= RULES.minYearsTypical ? percentile(means, 0.75) : null);
       out.low.push(lo);
       out.high.push(hi);
     }
@@ -189,7 +192,6 @@
   // from Jan 1; "Full year" is the whole year). A year counts toward the normal, the typical range and the
   // trend only when it has data on at least minCoverage of those days, reaching (nearly) both ends of the
   // span, and is inside the chosen range of years; other years are still drawn, marked as partial.
-  var MIN_YEARS_FOR_TREND = 8;
 
   function byYear(stats, s, view, minCoverage) {
     var start = Math.max(0, Math.floor(view.start)), end = Math.min(DAYS, Math.ceil(view.end));
@@ -212,9 +214,9 @@
     var anomaly = !!s.anomaly;
     if (anomaly && avg === null) { anomaly = false; notes.push("There is no normal to compare with, so values are shown."); }
     var rel = function (v) { return anomaly && v !== null ? v - avg : v; };
-    var typical = values.length >= MIN_YEARS_FOR_TYPICAL ? {low: rel(percentile(values, 0.25)), high: rel(percentile(values, 0.75))} : null;
+    var typical = values.length >= RULES.minYearsTypical ? {low: rel(percentile(values, 0.25)), high: rel(percentile(values, 0.75))} : null;
     var trend = null;
-    if (base.length >= MIN_YEARS_FOR_TREND) {  // an ordinary least squares line through the years that count
+    if (base.length >= RULES.minYearsTrend) {  // an ordinary least squares line through the years that count
       var mx = mean(base.map(function (p) { return p.year; })), my = avg, sxy = 0, sxx = 0;
       base.forEach(function (p) { sxy += (p.year - mx) * (p.value - my); sxx += (p.year - mx) * (p.year - mx); });
       var slope = sxy / sxx, first = base[0].year, last = base[base.length - 1].year;
@@ -253,7 +255,6 @@
   }
 
   // ---- time span
-  var PRESET_DAYS = {year: 365, "6m": 182, "3m": 91, "1m": 30, "2w": 14, "1w": 7, "3d": 3};
 
   // Day number (0 to 364) of a month (1 to 12) and day, in a non-leap year
   function dayIndex(month, day) {
@@ -310,7 +311,7 @@
 
   root.TrendLogic = {
     chart: chart, hourlyChart: hourlyChart, byYear: byYear, yearsOf: yearsOf, dateLabel: dateLabel, DAYS: DAYS,
-    PRESET_DAYS: PRESET_DAYS, dayIndex: dayIndex, viewFor: viewFor, resolution: resolution, indexRange: indexRange,
+    configure: configure, dayIndex: dayIndex, viewFor: viewFor, resolution: resolution, indexRange: indexRange,
     xValues: xValues, localHours: localHours, dayFromDate: dayFromDate, dateFromDay: dateFromDay, monthDay: monthDay
   };
 })(typeof window !== "undefined" ? window : this);

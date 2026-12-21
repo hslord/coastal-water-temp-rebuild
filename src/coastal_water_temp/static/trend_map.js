@@ -7,20 +7,17 @@
 // Page data: window.MAP_PAGE.
 (function () {
   "use strict";
-  var PAGE = window.MAP_PAGE;  // {regionId, timezone, autoWeeks, byYearMinCoverage, stations: [{id, name, source, lat, lon, url, features, hourly, hourlyStats}]}
-  var FEATURES = [
-    {key: "water_temp", title: "Water temperature"},
-    {key: "air_temp", title: "Air temperature"},
-    {key: "wind", title: "Wind speed"},
-    {key: "water_level", title: "Water level (observed)"}
-  ];
+  var PAGE = window.MAP_PAGE;  // {regionId, timezone, autoWeeks, byYearMinCoverage, glanceMinCoverage, glanceDecimals, features: [{key, title, glanceTitle, glanceUnit}], chart, trends: {start, end, decimals, confidence, minYearShare, plots: [{key, title, unit, rows: [{id, name, slope, half, years}]}]}, glance: {asOf, stations, region}, stations: [{id, name, source, lat, lon, url, features, hourly, hourlyStats}]}
+  var CHART = PAGE.chart;  // settings.toml, chart section
+  var FEATURES = PAGE.features.map(function (f) { return {key: f.key, title: f.title}; });
+  TrendLogic.configure({minYearsTypical: CHART.min_years_typical, minYearsTrend: CHART.min_years_trend});
   // The selected year is blue and the compare year orange: a solid line for the daily mean (or the hourly
   // values) and a tint of the same colour for its daily low to high. Bands and the normal line are gray.
-  var COLORS = {a: "#2a78d6", b: "#eb6834"};
-  var LINE_WIDTH = {mean: 2.6, hourly: 1.8};
-  var TYPICAL_FILL = "#c9c7c0";   // the middle half of years
-  var EXTREMES_FILL = "#e8e7e2";  // the lowest low to the highest high ever recorded
-  var NORMAL_COLOR = "#6b6a66";
+  var COLORS = {a: CHART.year_a, b: CHART.year_b};
+  var LINE_WIDTH = {mean: CHART.line_width_mean, hourly: CHART.line_width_hourly};
+  var TYPICAL_FILL = CHART.typical_fill;   // the middle half of years
+  var EXTREMES_FILL = CHART.extremes_fill;  // the lowest low to the highest high ever recorded
+  var NORMAL_COLOR = CHART.normal_color;
   function tint(hex, alpha) {
     var n = parseInt(hex.slice(1), 16);
     return "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + alpha + ")";
@@ -41,6 +38,64 @@
   PAGE.stations.forEach(function (s) { stationById[s.id] = s; });
 
   function el(id) { return document.getElementById(id); }
+
+  // ---- at a glance: the last 12 months against the 10 years before (glance.py)
+  var GLANCE_ITEMS = PAGE.features.map(function (f) { return {key: f.key, title: f.glanceTitle, unit: f.glanceUnit}; });
+  function signed(x, unit) { return (x > 0 ? "+" : x < 0 ? "\u2212" : "") + Math.abs(x).toFixed(PAGE.glanceDecimals) + unit; }
+  function glanceCards(byFeature, regionWide) {  // byFeature: {feature: {recent, baseline, diff, n, of}}
+    return GLANCE_ITEMS.map(function (it) {
+      var g = byFeature[it.key];
+      if (!g) return "<div class=\"card\"><b>" + it.title + "</b>Not enough data</div>";
+      return "<div class=\"card\"><b>" + it.title + "</b><span class=\"diff\">" + signed(g.diff, it.unit) + "</span>" +
+        g.recent.toFixed(PAGE.glanceDecimals) + it.unit + (g.end ? " 12 months to " + g.end : " last 12 months") + "<br>" + g.baseline.toFixed(PAGE.glanceDecimals) + it.unit + " 10-year average" +
+        (regionWide ? "<br>" + g.n + " of " + g.of + " stations" + (g.partial ? " (" + g.partial + " with partial data)" : "")
+          : g.coverage < PAGE.byYearMinCoverage ? "<br><em>Partial data: " + Math.round(g.coverage * 100) + "% of days</em>" : "") + "</div>";
+    }).join("");
+  }
+  el("glance-region").innerHTML = glanceCards(PAGE.glance.region, true);
+  (function () {
+    var days = Object.keys(PAGE.glance.asOf).map(function (k) { return PAGE.glance.asOf[k]; }).sort();
+    el("glance-note").textContent = "Each number is the average of the daily values over the last 365 days (through " +
+      (days.length ? days[days.length - 1] : "the latest data") + ") minus the average over the 3,650 days before that. " +
+      "Daily high tide is the highest hourly observed water level of each day, so it includes storm surge. " +
+      "A station counts only with data on at least " + Math.round(PAGE.glanceMinCoverage * 100) + "% of the days in both periods, and is marked partial under " + Math.round(PAGE.byYearMinCoverage * 100) + "%. " +
+      "Region numbers average the stations that count; tide levels exist only at tide stations.";
+  })();
+
+  // ---- ranking plots: each station's change per decade (trends.py), largest first; click a bar to open the station
+  (function () {
+    var T = PAGE.trends;
+    var d = T.decimals;
+    function signedNum(x) { return (x > 0 ? "+" : x < 0 ? "\u2212" : "") + Math.abs(x).toFixed(d); }
+    el("trend-key").innerHTML = "<span class=\"key-box\" style=\"background:" + CHART.trend_clear + "\"></span>Clear trend (the " +
+      Math.round(T.confidence * 100) + "% range is entirely above or below zero)<span class=\"key-box\" style=\"background:" +
+      CHART.trend_unclear + "\"></span>No clear change (the range includes zero)";
+    T.plots.forEach(function (p) {
+      var box = document.createElement("div");
+      box.innerHTML = "<h3 style=\"font-size:14px;margin:4px 0\">" + p.title + "</h3><div id=\"trend-" + p.key + "\"></div>";
+      el("trend-plots").appendChild(box);
+      var node = el("trend-" + p.key);
+      if (!p.rows.length) { node.innerHTML = "<p class=\"none\">Not enough data.</p>"; return; }
+      var clear = function (r) { return r.slope - r.half > 0 || r.slope + r.half < 0; };
+      Plotly.newPlot(node, [{
+        type: "bar", orientation: "h", y: p.rows.map(function (r) { return r.name; }), x: p.rows.map(function (r) { return r.slope; }),
+        marker: {color: p.rows.map(function (r) { return clear(r) ? CHART.trend_clear : CHART.trend_unclear; })},
+        customdata: p.rows.map(function (r) { return [signedNum(r.slope), r.half.toFixed(d), r.years, r.id]; }),
+        hovertemplate: "<b>%{y}</b><br>%{customdata[0]} \u00b1 %{customdata[1]} " + p.unit + "<br>%{customdata[2]} years of data<extra></extra>"
+      }], {
+        height: 60 + 26 * p.rows.length, margin: {l: 190, r: 16, t: 8, b: 44}, showlegend: false,
+        xaxis: {title: {text: p.unit}, zeroline: true, zerolinecolor: "#0b0b0b"}, yaxis: {autorange: "reversed", automargin: true}
+      }, {displayModeBar: false, responsive: true});
+      node.on("plotly_click", function (ev) { openStation(p.rows[ev.points[0].pointIndex].id); });
+    });
+    el("trend-note").textContent = "Each bar is how much a station's yearly average changed per decade, from a straight line through " +
+      "its yearly averages for " + T.start + " to " + T.end + ". A gray bar means the " + Math.round(T.confidence * 100) + "% range for that " +
+      "trend includes zero, so there is no clear change; the range is in the tooltip, and stations with close bars are effectively tied. " +
+      "A year counts with data on at least " + Math.round(PAGE.byYearMinCoverage * 100) + "% of its days, and a station is ranked with " +
+      Math.round(T.minYearShare * 100) + "% of the years. Tide is the average of each day's highest observed water level, at tide stations only. " +
+      "Tidal range varies over an 18.6-year cycle, so tide trends need a record longer than that. The range treats years as independent, " +
+      "so the true uncertainty is somewhat wider. Click a bar to open the station.";
+  })();
 
   // ---- map
   var map = L.map("map");
@@ -93,7 +148,7 @@
     var span = el("span").value;
     if (span === "custom") return;
     var d = parseInt(el("start-day").value, 10) || 1;
-    view = TrendLogic.viewFor(TrendLogic.PRESET_DAYS[span], parseInt(el("start-month").value, 10), Math.max(1, Math.min(31, d)));
+    view = TrendLogic.viewFor(CHART.span_days[span], parseInt(el("start-month").value, 10), Math.max(1, Math.min(31, d)));
   }
   function showViewInControls() {  // after a zoom: the span becomes "Custom" and the start date follows the zoom
     var md = TrendLogic.monthDay(view.start);
@@ -382,6 +437,9 @@
       if (token !== drawToken) return;
       fillYears(datas);
       var s = settings();
+      var byFeature = {};  // the at-a-glance numbers follow the Year setting (each year's windows end on its last day with data)
+      FEATURES.forEach(function (f, i) { if (datas[i] && datas[i].glance && datas[i].glance[s.year]) byFeature[f.key] = datas[i].glance[s.year]; });
+      el("glance-station").innerHTML = glanceCards(byFeature, false);
       el("resolution").disabled = s.byYear;  // daily or hourly does not apply to the by-year view
       if (s.byYear) {
         FEATURES.forEach(function (f, i) { drawByYear(f, datas[i], s); });
@@ -410,6 +468,7 @@
   function openStation(id) {
     current = stationById[id];
     el("station-select").value = id;
+    el("glance-station").innerHTML = "";  // filled by draw() once the station's data is loaded
     el("station-link").href = current.url;
     el("station-link").textContent = current.source === "ndbc" ? "NDBC station page" : "CO-OPS station page";
     if (!dialog.open) { lastFocus = document.activeElement; dialog.showModal(); }

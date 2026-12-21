@@ -3,7 +3,9 @@
 Each file holds one value per day for every calendar year the station has data for, so the page can
 draw the trend lines without loading the whole daily CSV. There is one set of years for each daily
 statistic (the mean, lowest and highest of the day's hourly values):
-    {"unit": "°F", "stats": {"mean": {"2025": [v or null, ... 365 values], ...}, "min": {...}, "max": {...}}}
+    {"unit": "°F", "stats": {"mean": {"2025": [v or null, ... 365 values], ...}, "min": {...}, "max": {...}},
+     "glance": {"2025": {"recent", "baseline", "diff", "coverage", "end"}, ...}}
+"glance" is the at-a-glance comparison (glance.py) for each year, with its windows ending on that year's last day with data.
 Index 0 is January 1; February 29 is left out so every year has 365 days and lines up day for day.
 
 The hourly files of the last few years (hourly.py) are copied to site/data/<region id>/hourly/ with the
@@ -15,10 +17,9 @@ from collections import defaultdict
 from datetime import date, timedelta
 from pathlib import Path
 
-from coastal_water_temp import daily, hourly
+from coastal_water_temp import daily, glance, hourly
 
 DAYS = 365
-UNITS = {"water_temp": "°F", "air_temp": "°F", "wind": "knots", "water_level": "feet above MLLW"}
 _NON_LEAP_START = date(2001, 1, 1)
 
 
@@ -122,7 +123,9 @@ def write_trend_data(site_dir, data_dir, region, settings):
                 continue
             out.mkdir(parents=True, exist_ok=True)
             stats = {stat: {str(y): v for y, v in station_years(by_station[s.id], stat, excluded).items()} for stat in STATS}
-            payload = {"unit": UNITS[feature], "stats": stats}
+            stat = settings.glance_statistic[feature]
+            values = {r.date: getattr(r, stat) for r in by_station[s.id] if (r.station_id, r.date, stat) not in excluded}
+            payload = {"unit": settings.features[feature].unit, "stats": stats, "glance": glance.year_glances(values, settings)}
             (out / f"{s.id}_{feature}.json").write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
             available[s.id]["features"].append(feature)
             stats_file = Path(data_dir) / "hourly_stats" / region.id / f"{s.id}_{feature}.json"

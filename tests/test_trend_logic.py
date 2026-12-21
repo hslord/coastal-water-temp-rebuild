@@ -5,10 +5,12 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from helpers import SETTINGS as APP_SETTINGS
 
 LOGIC = Path(__file__).parent.parent / "src" / "coastal_water_temp" / "static" / "trend_logic.js"
 pytestmark = pytest.mark.skipif(shutil.which("osascript") is None, reason="needs osascript (macOS) to run JavaScript")
 
+RULES = {"minYearsTypical": APP_SETTINGS.chart["min_years_typical"], "minYearsTrend": APP_SETTINGS.chart["min_years_trend"]}
 SETTINGS = {"year": 2026, "compareYear": None, "fromYear": None, "toYear": None, "anomaly": False}
 
 
@@ -17,6 +19,7 @@ def run_js(expression):
     script = (f'ObjC.import("Foundation");\n'
               f'function run() {{\n'
               f'  eval($.NSString.stringWithContentsOfFileEncodingError($({json.dumps(str(LOGIC))}), $.NSUTF8StringEncoding, null).js);\n'
+              f'  TrendLogic.configure({json.dumps(RULES)});\n'
               f'  return JSON.stringify({expression});\n}}\n')
     out = subprocess.run(["osascript", "-l", "JavaScript", "-e", script], capture_output=True, text=True, check=True)
     return json.loads(out.stdout)
