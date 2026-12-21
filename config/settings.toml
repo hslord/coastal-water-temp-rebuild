@@ -212,7 +212,8 @@ months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", 
 # The region whose page is also published as the site's home page (index.html).
 home_region = "northern-atlantic-coast"
 # The site name in the header, the navigation labels, the map page's main heading, the description shown
-# in search results and link previews, and the footer text shown on every page. fonts_url is the stylesheet that loads the page fonts (Space Grotesk for headings,
+# in search results and link previews, and the footer text shown on every page. url is the site's address without a
+# trailing slash: pages name it as their canonical address, and sitemap.xml and robots.txt use it. fonts_url is the stylesheet that loads the page fonts (Space Grotesk for headings,
 # Inter for text); source_url is the "Source code and data" link in the footer.
 name = "The Tempist"
 nav_map = "Map"
@@ -222,6 +223,7 @@ map_heading = "Trends at a Glance"
 description = "How coastal water temperature, air temperature, wind and high tides compare with the last ten years, for stations along the Northern Atlantic coast."
 footer = "Data from NOAA NDBC and NOAA CO-OPS. This site is not affiliated with or endorsed by NOAA. Not for navigation or safety decisions."
 source_url = "https://github.com/hslord/coastal-water-temp-rebuild"
+url = "https://thetempist.com"
 fonts_url = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap"
 
 [http]

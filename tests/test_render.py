@@ -1,5 +1,6 @@
 import json
 import re
+from dataclasses import replace
 from datetime import UTC, datetime
 from html.parser import HTMLParser
 
@@ -14,6 +15,7 @@ from coastal_water_temp.render import (
     render_station_page,
     table_rows,
     write_map,
+    write_search_files,
     write_station,
 )
 
@@ -107,8 +109,6 @@ def test_page_has_csv_download_button():
 
 
 def test_home_region_map_page_is_also_written_as_index(tmp_path):
-    from dataclasses import replace
-
     html = render_map_page(REGION, SETTINGS, {})
     write_map(tmp_path / "a", REGION, html, replace(SETTINGS, home_region="test-coast"))
     assert (tmp_path / "a" / "index.html").read_text() == html == (tmp_path / "a" / "test-coast-map.html").read_text()
@@ -241,4 +241,29 @@ def test_every_chart_panel_has_a_header_a_plot_and_a_show_larger_button():
         for part in (f'id="head-{key}"', f'id="chart-{key}"', f'id="notes-{key}"', f'id="enlarge-{key}"'):
             assert part in html
     assert 'id="chart-tabs"' in html and 'id="glance-station"' not in html and 'class="wrap wide"' in html
+
+
+def test_every_page_names_its_canonical_address_and_the_home_pages_is_the_site_root():
+    table = render_page(REGION, MEANS, 2021, {}, NOW, SETTINGS)
+    station = render_station_page(REGION, SETTINGS, {})
+    home = render_map_page(REGION, replace(SETTINGS, home_region="test-coast"))
+    other = render_map_page(REGION, replace(SETTINGS, home_region="elsewhere"))
+    base = SETTINGS.site_url
+    assert f'<link rel="canonical" href="{base}/test-coast.html">' in table
+    assert f'<link rel="canonical" href="{base}/test-coast-station.html">' in station
+    assert f'<link rel="canonical" href="{base}/">' in home and f'content="{base}/"' in home  # also the home page
+    assert f'<link rel="canonical" href="{base}/test-coast-map.html">' in other
+
+
+def test_sitemap_and_robots_list_the_pages_in_the_site_folder(tmp_path):
+    for name in ("index.html", "test-coast-map.html", "test-coast-station.html", "test-coast.html", "other-region.html"):
+        (tmp_path / name).write_text("<html></html>")
+    (tmp_path / "assets").mkdir()
+    write_search_files(tmp_path, replace(SETTINGS, home_region="test-coast"))
+    sitemap = (tmp_path / "sitemap.xml").read_text()
+    base = SETTINGS.site_url
+    assert f"<loc>{base}/</loc>" in sitemap and f"<loc>{base}/test-coast-station.html</loc>" in sitemap
+    assert f"<loc>{base}/other-region.html</loc>" in sitemap and "assets" not in sitemap
+    assert "test-coast-map.html" not in sitemap  # the home region's map page is the home address
+    assert (tmp_path / "robots.txt").read_text() == f"User-agent: *\nAllow: /\n\nSitemap: {base}/sitemap.xml\n"
 
