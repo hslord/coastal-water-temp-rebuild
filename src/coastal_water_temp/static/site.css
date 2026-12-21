@@ -135,5 +135,32 @@ dialog::backdrop { background: rgba(11, 42, 67, 0.55); }
 .plot { flex: 1 1 320px; min-height: 280px; }
 .notes { font-size: 12px; color: var(--muted); min-height: 16px; padding: 0 4px; }
 .none { color: var(--muted); text-align: center; margin-top: 30%; }
-@media (max-width: 800px) { .charts { grid-template-columns: 1fr; grid-auto-rows: 420px; } }
+
+/* The pop-up's controls and chart tabs: on a desktop screen every control and all four charts show; on a phone
+   only Station and Year show (the rest open with Advanced), and one chart shows at a time (picked with the tabs). */
+.advanced { display: contents; }
+#advanced-toggle { display: none; }
+.tabs { display: none; }
+@media (max-width: 800px) {
+  dialog { width: 100vw; height: 100vh; height: 100dvh; max-width: 100vw; max-height: 100dvh; border: 0; border-radius: 0; }
+  .dlg { display: block; overflow-y: auto; }
+  .dlg-head { gap: 8px; }
+  .dlg-title h2 { font-size: 18px; }
+  .bar { align-items: end; }
+  .bar > label { flex: 1 1 150px; }
+  .bar select, .bar input[type=number] { min-height: 44px; width: 100%; }
+  .bar input[type=number] { width: 80px; }
+  #advanced-toggle { display: inline-flex; align-items: center; min-height: 44px; }
+  .advanced { display: none; flex: 1 1 100%; flex-wrap: wrap; align-items: end; gap: 8px 16px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+  .advanced.open { display: flex; }
+  .advanced > label { flex: 1 1 150px; }
+  #dialog .glance { grid-template-columns: 1fr 1fr; gap: 8px; }
+  #dialog .card-detail { display: none; }
+  .tabs { display: flex; gap: 4px; overflow-x: auto; position: sticky; top: 0; z-index: 2; background: var(--surface); padding: 8px 14px 0; border-bottom: 1px solid var(--line); }
+  .tabs button { flex: none; font: inherit; font-size: 14px; font-weight: 500; color: var(--muted); background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 12px; min-height: 44px; cursor: pointer; }
+  .tabs button[aria-selected="true"] { color: var(--navy); border-bottom-color: var(--accent); }
+  .charts { display: block; overflow: visible; padding: 12px 14px 24px; }
+  .chart { display: none; }
+  .chart.active { display: flex; height: 460px; }
+}
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }

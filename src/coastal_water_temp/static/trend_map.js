@@ -335,9 +335,9 @@
               hoverformat: hourly ? "%b %d %H:00" : "%b %d", showgrid: false}),
       yaxis: axis({title: axisTitle(r.anomaly ? "Difference from normal (" + data.unit.split(" ")[0] + ")" : data.unit),
               gridcolor: CHART.grid_color, zeroline: false}),
-      showlegend: false, hovermode: "x unified", dragmode: "zoom"
+      showlegend: false, hovermode: "x unified", dragmode: onPhone() ? false : "zoom"  /* on a phone a drag scrolls the page */
     });
-    Plotly.react(node, traces, layout, {responsive: true, displaylogo: false, displayModeBar: false, doubleClick: "reset"});
+    Plotly.react(node, traces, layout, {responsive: true, displaylogo: false, displayModeBar: false, doubleClick: false});
     node.removeAllListeners("plotly_relayout");
     node.on("plotly_relayout", onZoom);
     window.requestAnimationFrame(function () { Plotly.Plots.resize(node); });  // fit the chart to its cell once the pop-up has its final size
@@ -450,13 +450,23 @@
       view = {start: Math.max(0, Math.min(a, b)), end: Math.min(TrendLogic.DAYS, Math.max(a, b))};
       showViewInControls();
     } else if (ev["xaxis.autorange"]) {
-      el("span").value = "year"; el("start-month").value = 1; el("start-day").value = 1;
-      view = TrendLogic.viewFor(365, 1, 1);
+      showFullYear();
+      return;
     } else {
       return;
     }
     draw();
   }
+  // Back to the full year. A double-click on a chart does this itself: Plotly's own reset goes back to the axis range
+  // saved when the chart was first drawn, which no longer matches the data once a time span has been chosen.
+  function showFullYear() {
+    el("span").value = "year"; el("start-month").value = 1; el("start-day").value = 1;
+    view = TrendLogic.viewFor(365, 1, 1);
+    draw();
+  }
+  FEATURES.forEach(function (f) {
+    el("chart-" + f.key).addEventListener("dblclick", function () { if (el("view").value !== "byyear") showFullYear(); });
+  });
 
   var drawToken = 0;
   function draw() {
@@ -509,6 +519,27 @@
     history.replaceState(null, "", "#" + id + location.hash.replace(/^#[^&]*/, ""));  // a link with #<station id> opens the same station
     draw();
   }
+  // Phone layout (the CSS decides when it applies): the chart tabs pick which of the four charts shows, and
+  // Advanced opens the rest of the controls
+  FEATURES.forEach(function (f, i) {
+    var b = document.createElement("button");
+    b.type = "button"; b.id = "tab-" + f.key; b.setAttribute("role", "tab"); b.textContent = f.title;
+    b.addEventListener("click", function () { showChart(f.key); });
+    el("chart-tabs").appendChild(b);
+  });
+  function showChart(key) {
+    FEATURES.forEach(function (f) {
+      el("tab-" + f.key).setAttribute("aria-selected", f.key === key ? "true" : "false");
+      el("chart-" + f.key).parentNode.classList.toggle("active", f.key === key);
+    });
+    window.requestAnimationFrame(function () { try { Plotly.Plots.resize(el("chart-" + key)); } catch (e) { /* not drawn yet */ } });
+  }
+  showChart(FEATURES[0].key);
+  function onPhone() { return window.getComputedStyle(el("chart-tabs")).display !== "none"; }
+  el("advanced-toggle").addEventListener("click", function () {
+    var open = el("advanced").classList.toggle("open");
+    el("advanced-toggle").setAttribute("aria-expanded", open ? "true" : "false");
+  });
   el("auto-option").textContent = "Auto (hourly under " + PAGE.autoWeeks + " weeks)";  // the number of weeks is a setting (hourly.auto_weeks)
   el("station-select").addEventListener("change", function () { openStation(el("station-select").value); });
   el("close").addEventListener("click", function () { dialog.close(); });

@@ -198,3 +198,13 @@ def test_station_pop_up_has_a_title_row_with_the_noaa_link_and_close():
     head = html[html.index('class="dlg-head"'):html.index('class="bar"')]
     assert 'id="dlg-name"' in head and 'id="station-link"' in head and 'id="close"' in head
     assert 'id="station-link"' not in html[html.index('class="bar"'):]
+
+
+def test_pop_up_keeps_station_and_year_up_front_and_the_rest_under_advanced_with_chart_tabs():
+    html = render_map_page(REGION, SETTINGS, {})
+    bar = html[html.index('class="bar"'):html.index('id="glance-station"')]
+    front, advanced = bar[:bar.index('id="advanced"')], bar[bar.index('id="advanced"'):]
+    assert 'id="station-select"' in front and 'id="year"' in front and 'id="advanced-toggle"' in front
+    for control in ("view", "compare-year", "from-year", "span", "show", "resolution", "reset"):
+        assert f'id="{control}"' in advanced and f'id="{control}"' not in front
+    assert 'id="chart-tabs"' in html
