@@ -10,6 +10,13 @@
 body { font-family: system-ui, sans-serif; margin: 16px; color: var(--ink); background: var(--surface); }
 h1 { font-size: 20px; margin: 0 0 4px; }
 .lede, .legend { color: var(--ink2); font-size: 14px; margin: 4px 0; }
+h2.glance-title { font-size: 16px; margin: 12px 0 4px; }
+.glance { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin: 4px 0; }
+.glance .card { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 13px; color: var(--ink2); }
+.glance .card b { display: block; color: var(--ink); font-size: 13px; }
+.glance .card .diff { display: block; font-size: 22px; color: var(--ink); margin: 2px 0; }
+.glance-note { font-size: 12px; color: var(--ink2); margin: 2px 0 8px; }
+#dialog .glance { margin: 0; padding: 6px 14px; border-bottom: 1px solid var(--line); }
 #map { height: 60vh; min-height: 360px; border: 1px solid var(--line); margin: 12px 0; }
 .swatch { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--ink); border-radius: 50%; vertical-align: -2px; margin: 0 4px 0 12px; box-sizing: border-box; }
 .swatch.tide { background: var(--ink); }
@@ -39,6 +46,9 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 <h1>$title</h1>
 <p class="lede">Click a station to see its charts: a year's daily mean with its daily low to high (or hourly values when zoomed in) against what is normal for each day. Choose "Difference from normal" to see how far a year is above or below normal. Drag on a chart to zoom, and double-click to go back to the full year. <a href="$table_href">Monthly average table</a></p>
 <p class="legend"><span class="swatch tide"></span>Tide station (NOAA CO-OPS)<span class="swatch"></span>Buoy or coastal station (NOAA NDBC)</p>
+<h2 class="glance-title">At a glance: the last 12 months vs the 10 years before</h2>
+<div id="glance-region" class="glance"></div>
+<p class="glance-note" id="glance-note"></p>
 <div id="map" role="region" aria-label="Map of stations"></div>
 <h2 style="font-size:16px">Stations</h2>
 <ul id="station-list"></ul>
@@ -62,6 +72,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
     <a id="station-link" href="#" target="_blank" rel="noopener">Station page</a>
     <button type="button" id="close">Close</button>
   </div>
+  <div class="glance" id="glance-station" aria-label="At a glance for this station"></div>
   <div class="legend-bar" id="legend" aria-label="Legend"></div>
   <div class="charts" id="charts">
     <div class="chart"><div class="plot" id="chart-water_temp"></div><div class="notes" id="notes-water_temp"></div></div>

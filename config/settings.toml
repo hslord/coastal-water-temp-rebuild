@@ -83,6 +83,81 @@ auto_weeks = 4
 # those days; other years are drawn as open circles.
 min_coverage = 0.8
 
+[glance]
+# The map page's "At a glance" numbers compare the last recent_days days with the baseline_days days
+# before that (365 and 3,650: the last 12 months against the 10 years before). A station gets numbers
+# when both periods have data on at least min_coverage of their days. Below the by-year coverage above
+# (byyear.min_coverage) the numbers are shown with a "partial data" label. The numbers are shown with
+# `decimals` decimal places.
+recent_days = 365
+baseline_days = 3650
+min_coverage = 0.7
+decimals = 2
+
+[glance.statistic]
+# The daily value that is averaged, one per feature: "mean" (the day's mean) or "max" (the day's highest
+# hourly value; for water level, the daily high tide).
+water_temp = "mean"
+air_temp = "mean"
+wind = "mean"
+water_level = "max"
+
+[features.water_temp]
+# One section per feature, in the order the pages show them. title: the chart heading. unit: the unit
+# stored with the chart data. glance_title and glance_unit: the heading and short unit on an
+# "At a glance" card.
+title = "Water temperature"
+unit = "\u00b0F"
+glance_title = "Water temperature"
+glance_unit = "\u00b0F"
+
+[features.air_temp]
+title = "Air temperature"
+unit = "\u00b0F"
+glance_title = "Air temperature"
+glance_unit = "\u00b0F"
+
+[features.wind]
+title = "Wind speed"
+unit = "knots"
+glance_title = "Wind speed"
+glance_unit = " knots"
+
+[features.water_level]
+title = "Water level (observed)"
+unit = "feet above MLLW"
+glance_title = "Daily high tide"
+glance_unit = " ft"
+
+[chart]
+# How the map page's charts look and behave. The selected year is drawn in year_a and the compare year in
+# year_b; the bands and the normal line are gray. A day needs min_years_typical years of data to have a
+# typical range, and the by-year trend line needs min_years_trend years. Line widths are in pixels.
+year_a = "#2a78d6"
+year_b = "#eb6834"
+typical_fill = "#c9c7c0"
+extremes_fill = "#e8e7e2"
+normal_color = "#6b6a66"
+line_width_mean = 2.6
+line_width_hourly = 1.8
+min_years_typical = 3
+min_years_trend = 8
+
+[chart.span_days]
+# The length in days of each choice in the Time span menu (the menu text is in map.html).
+year = 365
+"6m" = 182
+"3m" = 91
+"1m" = 30
+"2w" = 14
+"1w" = 7
+"3d" = 3
+
+[table]
+# The column headings of the monthly table page. The month headings follow the four fixed ones.
+columns = ["Station ID", "Station name", "Recent temperature (\u00b0F)", "Observation time"]
+months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+
 [site]
 # The region whose page is also published as the site's home page (index.html).
 home_region = "northern-atlantic-coast"

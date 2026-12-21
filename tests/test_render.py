@@ -6,7 +6,7 @@ from helpers import SETTINGS
 from coastal_water_temp.means import MeanRow
 from coastal_water_temp.regions import Region, Station
 from coastal_water_temp.render import (
-    COLUMNS,
+    columns,
     render_map_page,
     render_page,
     table_rows,
@@ -57,7 +57,7 @@ def page(recent, now=NOW):
 def test_title_columns_and_one_row_per_station_in_config_order():
     p = page({})
     assert p.caption == "Monthly Average Temperature (°F) for Test Coast"
-    assert p.rows[0] == list(COLUMNS)
+    assert p.rows[0] == list(columns(SETTINGS))
     assert [r[0] for r in p.rows[1:]] == ["44007", "8447930", "8454049"]
 
 
@@ -132,6 +132,8 @@ def test_map_page_lists_every_station_with_coordinates_features_and_station_page
     assert page["stations"][0]["hourlyStats"] == []
     assert wh["url"] == SETTINGS.sources["coops"].station_page_url.format(id="8447930")
     assert page["stations"][0]["features"] == []  # no data files for this station
+    assert [f["key"] for f in page["features"]] == ["water_temp", "air_temp", "wind", "water_level"] and page["glanceDecimals"] == 2
+    assert page["chart"]["year_a"] == SETTINGS.chart["year_a"] and page["chart"]["span_days"]["year"] == 365
     assert 'href="test-coast.html"' in html  # link back to the table
 
 

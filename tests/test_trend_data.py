@@ -1,5 +1,5 @@
 import json
-from datetime import date
+from datetime import date, timedelta
 
 from helpers import SETTINGS
 
@@ -150,3 +150,14 @@ def test_hourly_statistics_are_copied_to_the_site_and_listed(tmp_path):
     available = trend_data.write_trend_data(tmp_path / "site", data, region, SETTINGS)
     assert available["8447930"]["hourlyStats"] == ["water_temp"]
     assert (tmp_path / "site" / "data" / region.id / "hourly_stats" / "8447930_water_temp.json").read_text() == '{"endYear":2025,"years":[2010,2019],"avg":[]}'
+
+
+def test_station_files_carry_the_at_a_glance_numbers_for_each_year(tmp_path):
+    from helpers import ROOT
+    region = load_region(ROOT / "config" / "regions" / "northern-atlantic-coast.toml", SETTINGS)
+    first = date(2014, 1, 1)
+    rows = [DailyRow("8447930", first + timedelta(days=i), 24, 10.0, 9.0, 11.0) for i in range((date(2024, 12, 31) - first).days + 1)]
+    daily.write_daily(daily.daily_path(tmp_path / "data", region.id, "water_level"), rows)
+    trend_data.write_trend_data(tmp_path / "site", tmp_path / "data", region, SETTINGS)
+    payload = json.loads((tmp_path / "site" / "data" / region.id / "8447930_water_level.json").read_text())
+    assert payload["glance"]["2024"]["recent"] == 11.0 and payload["glance"]["2024"]["end"] == "2024-12-31"  # the daily high, not the mean
