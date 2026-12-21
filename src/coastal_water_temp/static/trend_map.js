@@ -7,7 +7,7 @@
 // Page data: window.MAP_PAGE.
 (function () {
   "use strict";
-  var PAGE = window.MAP_PAGE;  // {regionId, timezone, autoWeeks, byYearMinCoverage, glanceMinCoverage, glanceDecimals, features: [{key, title, glanceTitle, glanceUnit}], chart, glance: {asOf, stations, region}, stations: [{id, name, source, lat, lon, url, features, hourly, hourlyStats}]}
+  var PAGE = window.MAP_PAGE;  // {regionId, timezone, autoWeeks, byYearMinCoverage, glanceMinCoverage, glanceDecimals, features: [{key, title, glanceTitle, glanceUnit}], chart, trends: {start, end, decimals, confidence, minYearShare, plots: [{key, title, unit, rows: [{id, name, slope, half, years}]}]}, glance: {asOf, stations, region}, stations: [{id, name, source, lat, lon, url, features, hourly, hourlyStats}]}
   var CHART = PAGE.chart;  // settings.toml, chart section
   var FEATURES = PAGE.features.map(function (f) { return {key: f.key, title: f.title}; });
   TrendLogic.configure({minYearsTypical: CHART.min_years_typical, minYearsTrend: CHART.min_years_trend});
@@ -60,6 +60,41 @@
       "Daily high tide is the highest hourly observed water level of each day, so it includes storm surge. " +
       "A station counts only with data on at least " + Math.round(PAGE.glanceMinCoverage * 100) + "% of the days in both periods, and is marked partial under " + Math.round(PAGE.byYearMinCoverage * 100) + "%. " +
       "Region numbers average the stations that count; tide levels exist only at tide stations.";
+  })();
+
+  // ---- ranking plots: each station's change per decade (trends.py), largest first; click a bar to open the station
+  (function () {
+    var T = PAGE.trends;
+    var d = T.decimals;
+    function signedNum(x) { return (x > 0 ? "+" : x < 0 ? "\u2212" : "") + Math.abs(x).toFixed(d); }
+    el("trend-key").innerHTML = "<span class=\"key-box\" style=\"background:" + CHART.trend_clear + "\"></span>Clear trend (the " +
+      Math.round(T.confidence * 100) + "% range is entirely above or below zero)<span class=\"key-box\" style=\"background:" +
+      CHART.trend_unclear + "\"></span>No clear change (the range includes zero)";
+    T.plots.forEach(function (p) {
+      var box = document.createElement("div");
+      box.innerHTML = "<h3 style=\"font-size:14px;margin:4px 0\">" + p.title + "</h3><div id=\"trend-" + p.key + "\"></div>";
+      el("trend-plots").appendChild(box);
+      var node = el("trend-" + p.key);
+      if (!p.rows.length) { node.innerHTML = "<p class=\"none\">Not enough data.</p>"; return; }
+      var clear = function (r) { return r.slope - r.half > 0 || r.slope + r.half < 0; };
+      Plotly.newPlot(node, [{
+        type: "bar", orientation: "h", y: p.rows.map(function (r) { return r.name; }), x: p.rows.map(function (r) { return r.slope; }),
+        marker: {color: p.rows.map(function (r) { return clear(r) ? CHART.trend_clear : CHART.trend_unclear; })},
+        customdata: p.rows.map(function (r) { return [signedNum(r.slope), r.half.toFixed(d), r.years, r.id]; }),
+        hovertemplate: "<b>%{y}</b><br>%{customdata[0]} \u00b1 %{customdata[1]} " + p.unit + "<br>%{customdata[2]} years of data<extra></extra>"
+      }], {
+        height: 60 + 26 * p.rows.length, margin: {l: 190, r: 16, t: 8, b: 44}, showlegend: false,
+        xaxis: {title: {text: p.unit}, zeroline: true, zerolinecolor: "#0b0b0b"}, yaxis: {autorange: "reversed", automargin: true}
+      }, {displayModeBar: false, responsive: true});
+      node.on("plotly_click", function (ev) { openStation(p.rows[ev.points[0].pointIndex].id); });
+    });
+    el("trend-note").textContent = "Each bar is how much a station's yearly average changed per decade, from a straight line through " +
+      "its yearly averages for " + T.start + " to " + T.end + ". A gray bar means the " + Math.round(T.confidence * 100) + "% range for that " +
+      "trend includes zero, so there is no clear change; the range is in the tooltip, and stations with close bars are effectively tied. " +
+      "A year counts with data on at least " + Math.round(PAGE.byYearMinCoverage * 100) + "% of its days, and a station is ranked with " +
+      Math.round(T.minYearShare * 100) + "% of the years. Tide is the average of each day's highest observed water level, at tide stations only. " +
+      "Tidal range varies over an 18.6-year cycle, so tide trends need a record longer than that. The range treats years as independent, " +
+      "so the true uncertainty is somewhat wider. Click a bar to open the station.";
   })();
 
   // ---- map

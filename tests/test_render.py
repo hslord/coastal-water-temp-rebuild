@@ -133,6 +133,7 @@ def test_map_page_lists_every_station_with_coordinates_features_and_station_page
     assert wh["url"] == SETTINGS.sources["coops"].station_page_url.format(id="8447930")
     assert page["stations"][0]["features"] == []  # no data files for this station
     assert [f["key"] for f in page["features"]] == ["water_temp", "air_temp", "wind", "water_level"] and page["glanceDecimals"] == 2
+    assert page["trends"]["plots"] == [] and 'id="trend-plots"' in html  # no ranking passed: an empty list
     assert page["chart"]["year_a"] == SETTINGS.chart["year_a"] and page["chart"]["span_days"]["year"] == 365
     assert 'href="test-coast.html"' in html  # link back to the table
 

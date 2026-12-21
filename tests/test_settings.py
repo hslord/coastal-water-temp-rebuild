@@ -43,6 +43,15 @@ glance_unit = " u"
 year_a = "#000000"
 [chart.span_days]
 year = 365
+[trends]
+start_year = 2000
+min_year_share = 0.8
+confidence = 0.95
+decimals = 2
+[trends.f]
+statistic = "max"
+title = "F trend"
+unit = "u per decade"
 [table]
 columns = ["A"]
 months = ["JAN"]
@@ -73,6 +82,7 @@ def test_values_are_read_from_the_file(tmp_path):
     assert (s.screening_max_gap_f, s.screening_min_years) == (10.0, 5)
     assert s.recent_window == timedelta(hours=12) and s.active_window == timedelta(days=30)
     assert s.glance_min_coverage == 0.7 and s.glance_recent_days == 365 and s.glance_statistic == {"f": "mean"}
+    assert s.trends_start_year == 2000 and s.trends["f"].statistic == "max" and s.trends_confidence == 0.95
     assert s.features["f"].glance_unit == " u" and s.chart["span_days"] == {"year": 365} and s.table_months == ("JAN",)
     assert s.first_year == {"a": 1990} and s.home_region == "a-region"
     assert s.sources["a"].min_interval_seconds == 0.5 and s.sources["a"].no_data_message == ""

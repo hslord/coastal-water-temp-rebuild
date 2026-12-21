@@ -22,6 +22,13 @@ class Feature:
 
 
 @dataclass(frozen=True)
+class TrendPlot:
+    statistic: str
+    title: str
+    unit: str
+
+
+@dataclass(frozen=True)
 class Settings:
     screening_max_gap_f: float
     screening_min_years: int
@@ -42,6 +49,11 @@ class Settings:
     glance_statistic: dict  # feature -> "mean" or "max"
     features: dict  # feature -> Feature, in display order
     chart: dict  # the [chart] section as read (colours, line widths, minimum years, span_days)
+    trends_start_year: int
+    trends_min_year_share: float
+    trends_confidence: float
+    trends_decimals: int
+    trends: dict  # feature -> TrendPlot, in display order
     table_columns: tuple
     table_months: tuple
     water_level_recheck_days: int
@@ -87,6 +99,11 @@ def load_settings(path) -> Settings:
         glance_statistic=dict(data["glance"]["statistic"]),
         features=features,
         chart=data["chart"],
+        trends_start_year=int(data["trends"]["start_year"]),
+        trends_min_year_share=float(data["trends"]["min_year_share"]),
+        trends_confidence=float(data["trends"]["confidence"]),
+        trends_decimals=int(data["trends"]["decimals"]),
+        trends={k: TrendPlot(**v) for k, v in data["trends"].items() if isinstance(v, dict)},
         table_columns=tuple(data["table"]["columns"]),
         table_months=tuple(data["table"]["months"]),
         water_level_recheck_days=int(data["daily"]["water_level_recheck_days"]),
