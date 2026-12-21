@@ -149,3 +149,30 @@ def test_write_map_writes_the_page_and_its_scripts(tmp_path):
     assert (tmp_path / "test-coast-map.html").exists()
     for name in ("trend_logic.js", "trend_map.js"):
         assert (tmp_path / "assets" / name).stat().st_size > 1000
+
+
+def test_both_pages_share_the_header_navigation_and_footer_from_settings():
+    table = render_page(REGION, MEANS, 2021, {}, NOW, SETTINGS)
+    map_page = render_map_page(REGION, SETTINGS, {})
+    for html in (table, map_page):
+        assert f'class="wordmark" href="index.html">{SETTINGS.site_name}<' in html
+        assert 'href="test-coast-map.html"' in html and 'href="test-coast.html"' in html
+        assert SETTINGS.site_footer in html and SETTINGS.site_source_url in html and 'href="assets/site.css"' in html
+    assert f'href="test-coast.html" aria-current="page">{SETTINGS.site_nav_table}' in table
+    assert f'href="test-coast-map.html" aria-current="page">{SETTINGS.site_nav_map}' in map_page
+    assert "Updated 15 Jan 2026" in table
+
+
+def test_map_page_heading_and_data_date_come_from_the_glance_dates():
+    glance = {"asOf": {"water_temp": "2026-12-20", "wind": "2026-12-18"}, "stations": {}, "region": {}}
+    html = render_map_page(REGION, SETTINGS, {}, glance)
+    assert SETTINGS.site_map_heading in html and "Data through 20 Dec 2026" in html and "to 20 Dec 2026," in html
+
+
+def test_the_stylesheet_is_written_with_each_page(tmp_path):
+    from coastal_water_temp.render import write_site
+
+    write_site(tmp_path / "a", REGION, "<html></html>", SETTINGS)
+    assert (tmp_path / "a" / "assets" / "site.css").stat().st_size > 1000
+    write_map(tmp_path / "b", REGION, "<html></html>")
+    assert (tmp_path / "b" / "assets" / "site.css").exists()

@@ -7,7 +7,7 @@
 // Page data: window.MAP_PAGE.
 (function () {
   "use strict";
-  var PAGE = window.MAP_PAGE;  // {regionId, timezone, autoWeeks, byYearMinCoverage, glanceMinCoverage, glanceDecimals, features: [{key, title, glanceTitle, glanceUnit}], chart, trends: {start, end, decimals, confidence, minYearShare, plots: [{key, title, unit, rows: [{id, name, slope, half, years}]}]}, glance: {asOf, stations, region}, stations: [{id, name, source, lat, lon, url, features, hourly, hourlyStats}]}
+  var PAGE = window.MAP_PAGE;  // {regionId, timezone, autoWeeks, byYearMinCoverage, glanceMinCoverage, glanceDecimals, features: [{key, title, glanceTitle, glanceUnit, upWord, downWord}], chart, trends: {start, end, decimals, confidence, labelChars, labelPad, minYearShare, plots: [{key, title, unit, rows: [{id, name, slope, half, years}]}]}, glanceSameWord, glance: {asOf, stations, region}, stations: [{id, name, source, lat, lon, url, features, hourly, hourlyStats}]}
   var CHART = PAGE.chart;  // settings.toml, chart section
   var FEATURES = PAGE.features.map(function (f) { return {key: f.key, title: f.title}; });
   TrendLogic.configure({minYearsTypical: CHART.min_years_typical, minYearsTrend: CHART.min_years_trend});
@@ -18,6 +18,18 @@
   var TYPICAL_FILL = CHART.typical_fill;   // the middle half of years
   var EXTREMES_FILL = CHART.extremes_fill;  // the lowest low to the highest high ever recorded
   var NORMAL_COLOR = CHART.normal_color;
+  // The look shared by every Plotly chart on the page (settings.toml, chart section): fonts, a clear
+  // background so the card behind shows, light grid lines and hover labels
+  var CLEAR = "rgba(0,0,0,0)";
+  var LOOK = {
+    font: {family: CHART.font_family, color: CHART.ink_color, size: 12}, paper_bgcolor: CLEAR, plot_bgcolor: CLEAR,
+    hoverlabel: {bgcolor: CHART.surface_color, bordercolor: CHART.grid_color, font: {family: CHART.font_family, color: CHART.ink_color, size: 12}}
+  };
+  function chartTitle(text) { return {text: text, font: {family: CHART.heading_font_family, size: 16, color: CHART.title_color}, x: 0.01, xanchor: "left"}; }
+  function axisTitle(text) { return {text: text, standoff: 8, font: {size: 12, color: CHART.muted_color}}; }
+  function axis(extra) {
+    return Object.assign({tickfont: {color: CHART.muted_color}, showline: true, linecolor: CHART.grid_color, ticks: "outside", ticklen: 4, tickcolor: CHART.grid_color, automargin: true}, extra);
+  }
   function tint(hex, alpha) {
     var n = parseInt(hex.slice(1), 16);
     return "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + alpha + ")";
@@ -40,16 +52,24 @@
   function el(id) { return document.getElementById(id); }
 
   // ---- at a glance: the last 12 months against the 10 years before (glance.py)
-  var GLANCE_ITEMS = PAGE.features.map(function (f) { return {key: f.key, title: f.glanceTitle, unit: f.glanceUnit}; });
-  function signed(x, unit) { return (x > 0 ? "+" : x < 0 ? "\u2212" : "") + Math.abs(x).toFixed(PAGE.glanceDecimals) + unit; }
+  var GLANCE_ITEMS = PAGE.features.map(function (f) { return {key: f.key, title: f.glanceTitle, unit: f.glanceUnit, up: f.upWord, down: f.downWord}; });
+  function signed(x) { return (x > 0 ? "+" : x < 0 ? "\u2212" : "") + Math.abs(x).toFixed(PAGE.glanceDecimals); }
   function glanceCards(byFeature, regionWide) {  // byFeature: {feature: {recent, baseline, diff, n, of}}
     return GLANCE_ITEMS.map(function (it) {
       var g = byFeature[it.key];
-      if (!g) return "<div class=\"card\"><b>" + it.title + "</b>Not enough data</div>";
-      return "<div class=\"card\"><b>" + it.title + "</b><span class=\"diff\">" + signed(g.diff, it.unit) + "</span>" +
-        g.recent.toFixed(PAGE.glanceDecimals) + it.unit + (g.end ? " 12 months to " + g.end : " last 12 months") + "<br>" + g.baseline.toFixed(PAGE.glanceDecimals) + it.unit + " 10-year average" +
-        (regionWide ? "<br>" + g.n + " of " + g.of + " stations" + (g.partial ? " (" + g.partial + " with partial data)" : "")
-          : g.coverage < PAGE.byYearMinCoverage ? "<br><em>Partial data: " + Math.round(g.coverage * 100) + "% of days</em>" : "") + "</div>";
+      if (!g) return "<div class=\"card\"><div class=\"card-title\">" + it.title + "</div><div class=\"card-word\">Not enough data</div></div>";
+      var dir = g.diff > 0 ? "up" : g.diff < 0 ? "down" : "flat";
+      var word = g.diff > 0 ? it.up : g.diff < 0 ? it.down : PAGE.glanceSameWord;
+      var arrow = g.diff > 0 ? "\u2191 " : g.diff < 0 ? "\u2193 " : "";
+      var unit = it.unit.trim(), digits = PAGE.glanceDecimals;
+      var foot = regionWide ? g.n + " of " + g.of + " stations" + (g.partial ? " (" + g.partial + " with partial data)" : "")
+        : g.coverage < PAGE.byYearMinCoverage ? "Partial data: " + Math.round(g.coverage * 100) + "% of days" : "";
+      return "<div class=\"card\"><div class=\"card-title\">" + it.title + "</div>" +
+        "<div class=\"card-main " + dir + "\"><span class=\"diff\">" + arrow + signed(g.diff) + "</span><span class=\"unit\">" + unit + "</span></div>" +
+        "<div class=\"card-word " + dir + "\">" + word + "</div>" +
+        "<div class=\"card-detail\">" + g.recent.toFixed(digits) + " " + unit + (g.end ? " 12 months to " + g.end : " last 12 months") +
+        "<br>" + g.baseline.toFixed(digits) + " " + unit + " 10-year average</div>" +
+        (foot ? "<div class=\"card-foot\">" + foot + "</div>" : "") + "</div>";
     }).join("");
   }
   el("glance-region").innerHTML = glanceCards(PAGE.glance.region, true);
@@ -72,19 +92,31 @@
       CHART.trend_unclear + "\"></span>No clear change (the range includes zero)";
     T.plots.forEach(function (p) {
       var box = document.createElement("div");
-      box.innerHTML = "<h3 style=\"font-size:14px;margin:4px 0\">" + p.title + "</h3><div id=\"trend-" + p.key + "\"></div>";
+      box.className = "panel";
+      box.innerHTML = "<h3>" + p.title + "</h3><p class=\"plot-unit\">" + p.unit + "</p><div id=\"trend-" + p.key + "\"></div>";
       el("trend-plots").appendChild(box);
+    });
+    T.plots.forEach(function (p) {  // drawn after every panel is in place, so each plot is sized to its final column
       var node = el("trend-" + p.key);
       if (!p.rows.length) { node.innerHTML = "<p class=\"none\">Not enough data.</p>"; return; }
       var clear = function (r) { return r.slope - r.half > 0 || r.slope + r.half < 0; };
+      var label = function (name) { return name.length > T.labelChars ? name.slice(0, T.labelChars - 1).trim() + "\u2026" : name; };
+      var ink = CHART.ink_color;
+      var slopes = p.rows.map(function (r) { return r.slope; });
+      var low = Math.min(0, Math.min.apply(null, slopes)), high = Math.max(0, Math.max.apply(null, slopes));
+      var pad = (high - low) * T.labelPad;  // room past the longest bar on each side for its value label
+      var xRange = [low < 0 ? low - pad : 0, high + pad];
       Plotly.newPlot(node, [{
         type: "bar", orientation: "h", y: p.rows.map(function (r) { return r.name; }), x: p.rows.map(function (r) { return r.slope; }),
         marker: {color: p.rows.map(function (r) { return clear(r) ? CHART.trend_clear : CHART.trend_unclear; })},
+        text: p.rows.map(function (r) { return signedNum(r.slope); }), textposition: "outside", cliponaxis: false, textfont: {color: ink},
         customdata: p.rows.map(function (r) { return [signedNum(r.slope), r.half.toFixed(d), r.years, r.id]; }),
         hovertemplate: "<b>%{y}</b><br>%{customdata[0]} \u00b1 %{customdata[1]} " + p.unit + "<br>%{customdata[2]} years of data<extra></extra>"
       }], {
-        height: 60 + 26 * p.rows.length, margin: {l: 190, r: 16, t: 8, b: 44}, showlegend: false,
-        xaxis: {title: {text: p.unit}, zeroline: true, zerolinecolor: "#0b0b0b"}, yaxis: {autorange: "reversed", automargin: true}
+        height: 56 + 28 * p.rows.length, margin: {l: 8, r: 56, t: 8, b: 40}, showlegend: false, bargap: 0.3,
+        font: LOOK.font, paper_bgcolor: CLEAR, plot_bgcolor: CLEAR, hoverlabel: LOOK.hoverlabel,
+        xaxis: axis({range: xRange, zeroline: true, zerolinecolor: ink, zerolinewidth: 1.5, gridcolor: CHART.grid_color, tickformat: "." + d + "f"}),
+        yaxis: {autorange: "reversed", automargin: true, tickvals: p.rows.map(function (r) { return r.name; }), ticktext: p.rows.map(function (r) { return label(r.name); })}
       }, {displayModeBar: false, responsive: true});
       node.on("plotly_click", function (ev) { openStation(p.rows[ev.points[0].pointIndex].id); });
     });
@@ -106,7 +138,7 @@
   PAGE.stations.forEach(function (s) {
     var ndbc = s.source === "ndbc";  // buoys and coastal stations: hollow markers
     var marker = L.circleMarker([s.lat, s.lon], {
-      radius: 8, weight: 2, color: "#0b0b0b", fillColor: ndbc ? "#ffffff" : "#0b0b0b", fillOpacity: 1
+      radius: 8, weight: 2, color: CHART.ink_color, fillColor: ndbc ? CHART.surface_color : CHART.ink_color, fillOpacity: 1
     }).addTo(map);
     marker.bindTooltip(s.name + " (" + s.id + ")");
     marker.on("click", function () { openStation(s.id); });
@@ -293,18 +325,18 @@
       });
     });
     var fullYear = view.end - view.start >= TrendLogic.DAYS;
-    var layout = {
-      title: {text: feature.title + " at " + current.name + " (" + current.id + ")", font: {size: 14}, x: 0.01, xanchor: "left"},
-      margin: {l: 70, r: 15, t: 34, b: 60},
-      xaxis: {type: "date", range: [TrendLogic.dateFromDay(view.start), TrendLogic.dateFromDay(Math.min(view.end, TrendLogic.DAYS - 0.04))],  // the full year ends on Dec 31, not Jan 1
-              title: {text: hourly ? "Date and hour (" + TZ_LABEL + ")" : (fullYear ? "Calendar year (January to December)" : "Date"), standoff: 8},
+    var layout = Object.assign({}, LOOK, {
+      title: chartTitle(feature.title + " at " + current.name + " (" + current.id + ")"),
+      margin: {l: 48, r: 16, t: 44, b: 40},
+      xaxis: axis({type: "date", range: [TrendLogic.dateFromDay(view.start), TrendLogic.dateFromDay(Math.min(view.end, TrendLogic.DAYS - 0.04))],  // the full year ends on Dec 31, not Jan 1
+              title: axisTitle(hourly ? "Date and hour (" + TZ_LABEL + ")" : (fullYear ? "Calendar year (January to December)" : "Date")),
               tickformatstops: [{dtickrange: [null, 172800000], value: "%b %d\n%H:%M"}, {dtickrange: [172800000, 5184000000], value: "%b %d"},
                                 {dtickrange: [5184000000, null], value: "%b"}],
-              hoverformat: hourly ? "%b %d %H:00" : "%b %d", showgrid: false},
-      yaxis: {title: {text: (r.anomaly ? "Difference from normal (" + data.unit.split(" ")[0] + ")" : data.unit)},
-              gridcolor: "#e6e5e1", zeroline: false},
-      showlegend: false, hovermode: "x unified", dragmode: "zoom", paper_bgcolor: "#ffffff", plot_bgcolor: "#ffffff"
-    };
+              hoverformat: hourly ? "%b %d %H:00" : "%b %d", showgrid: false}),
+      yaxis: axis({title: axisTitle(r.anomaly ? "Difference from normal (" + data.unit.split(" ")[0] + ")" : data.unit),
+              gridcolor: CHART.grid_color, zeroline: false}),
+      showlegend: false, hovermode: "x unified", dragmode: "zoom"
+    });
     Plotly.react(node, traces, layout, {responsive: true, displaylogo: false, displayModeBar: false, doubleClick: "reset"});
     node.removeAllListeners("plotly_relayout");
     node.on("plotly_relayout", onZoom);
@@ -358,10 +390,10 @@
     if (r.average !== null) traces.push({x: [x0, x1], y: [r.average, r.average], mode: "lines", line: {color: NORMAL_COLOR, width: 1.5},
                                          hovertemplate: "normal %{y:.1f} " + unit, name: "normal"});
     if (r.trend) traces.push({x: [r.trend.firstYear, r.trend.lastYear], y: [r.trend.y0, r.trend.y1], mode: "lines",
-                              line: {color: "#0b0b0b", width: 1.5, dash: "dash"}, hoverinfo: "skip", name: "trend"});
+                              line: {color: CHART.ink_color, width: 1.5, dash: "dash"}, hoverinfo: "skip", name: "trend"});
     var series = {a: s.year, b: s.compareYear};
     traces.push({x: pts.map(function (p) { return p.year; }), y: pts.map(function (p) { return p.value; }), mode: "lines", connectgaps: false,
-                 line: {color: "#d4d3ce", width: 1}, hoverinfo: "skip", showlegend: false});  // joins the years, behind the points
+                 line: {color: CHART.typical_fill, width: 1}, hoverinfo: "skip", showlegend: false});  // joins the years, behind the points
     function dots(list, name, color, size, open) {
       if (!list.length) return;
       traces.push({x: list.map(function (p) { return p.year; }), y: list.map(function (p) { return p.value; }), customdata: list.map(function (p) { return p.n; }),
@@ -375,13 +407,13 @@
       dots(p, String(series[k]), COLORS[k], 11, p.length && !p[0].full);
     });
     var span = r.windowDays >= TrendLogic.DAYS ? "the whole year" : r.first + " to " + r.last;
-    var layout = {
-      title: {text: feature.title + " at " + current.name + " (" + current.id + ")", font: {size: 14}, x: 0.01, xanchor: "left"},
-      margin: {l: 70, r: 15, t: 34, b: 60},
-      xaxis: {title: {text: "Year (each point is the average over " + span + ")", standoff: 8}, dtick: 5, showgrid: false, fixedrange: true},
-      yaxis: {title: {text: r.anomaly ? "Difference from normal (" + short + ")" : unit}, gridcolor: "#e6e5e1", zeroline: false, fixedrange: true},
-      showlegend: false, hovermode: "closest", dragmode: false, paper_bgcolor: "#ffffff", plot_bgcolor: "#ffffff"
-    };
+    var layout = Object.assign({}, LOOK, {
+      title: chartTitle(feature.title + " at " + current.name + " (" + current.id + ")"),
+      margin: {l: 48, r: 16, t: 44, b: 40},
+      xaxis: axis({title: axisTitle("Year (each point is the average over " + span + ")"), dtick: 5, showgrid: false, fixedrange: true}),
+      yaxis: axis({title: axisTitle(r.anomaly ? "Difference from normal (" + short + ")" : unit), gridcolor: CHART.grid_color, zeroline: false, fixedrange: true}),
+      showlegend: false, hovermode: "closest", dragmode: false
+    });
     Plotly.react(node, traces, layout, {responsive: true, displaylogo: false, displayModeBar: false});
     node.removeAllListeners("plotly_relayout");  // no zoom here: the time span is set with the controls
     window.requestAnimationFrame(function () { Plotly.Plots.resize(node); });
@@ -406,7 +438,7 @@
     item(dot(NORMAL_COLOR, true), "other years with too few days, or still in progress");
     item(swatch(NORMAL_COLOR, false, 1.5), "normal (average of the years that count)");
     item(box(TYPICAL_FILL), "typical range (middle half of years)");
-    item("<svg width=\"34\" height=\"14\" aria-hidden=\"true\"><line x1=\"0\" y1=\"7\" x2=\"34\" y2=\"7\" stroke=\"#0b0b0b\" stroke-width=\"1.5\" stroke-dasharray=\"6 4\"/></svg>", "trend");
+    item("<svg width=\"34\" height=\"14\" aria-hidden=\"true\"><line x1=\"0\" y1=\"7\" x2=\"34\" y2=\"7\" stroke=\"" + CHART.ink_color + "\" stroke-width=\"1.5\" stroke-dasharray=\"6 4\"/></svg>", "trend");
     if (s.anomaly) item("", "<b>showing the difference from normal</b>");
     el("legend").innerHTML = out.join("");
   }

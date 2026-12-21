@@ -1,33 +1,16 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>$title</title>
-<style>
-body { font-family: system-ui, sans-serif; margin: 16px; }
-.wrap { overflow-x: auto; }
-table { border-collapse: collapse; font-size: 14px; }
-caption { font-weight: bold; text-align: left; padding-bottom: 8px; }
-th, td { border: 1px solid #999; padding: 4px 8px; white-space: nowrap; }
-td:nth-child(n+3) { text-align: right; }
-td:nth-child(2) { text-align: left; }
-button { margin-top: 12px; }
-</style>
-</head>
-<body>
-<div class="wrap">
+<section class="intro">
+<h1>$title</h1>
+</section>
+<div class="table-wrap">
 <table id="t">
-<caption>$title</caption>
+<caption class="sr-only">$title</caption>
 <thead><tr>$head</tr></thead>
 <tbody>
 $body
 </tbody>
 </table>
 </div>
-<button type="button" onclick="downloadCsv()">Download CSV</button>
-<p><a href="$map_href">Map and trend charts</a></p>
-<p>Water temperature data comes from NOAA NDBC and NOAA CO-OPS. This project is not affiliated with or endorsed by NOAA. <a href="https://github.com/hslord/coastal-water-temp-rebuild">Source code and data on GitHub</a></p>
+<p class="actions"><button type="button" class="btn" onclick="downloadCsv()">Download CSV</button> <a href="$map_href">Map and trend charts</a></p>
 <script>
 function csvField(s) { return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
 function csvText() {
@@ -43,5 +26,3 @@ function downloadCsv() {
   URL.revokeObjectURL(a.href);
 }
 </script>
-</body>
-</html>

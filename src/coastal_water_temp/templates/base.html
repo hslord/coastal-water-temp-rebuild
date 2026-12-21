@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$title</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="$fonts_url">
+$head_extra<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="site-header">
+<div class="wrap header-row">
+<a class="wordmark" href="index.html">$site_name</a>
+<nav aria-label="Main">
+<a href="$map_href"$map_current>$nav_map</a>
+<a href="$table_href"$table_current>$nav_table</a>
+</nav>
+</div>
+</header>
+<main class="wrap">
+$content
+</main>
+<footer class="site-footer">
+<div class="wrap footer-row">
+<p>$footer <a href="$source_url">Source code and data</a></p>
+<p>$updated</p>
+</div>
+</footer>
+$scripts</body>
+</html>

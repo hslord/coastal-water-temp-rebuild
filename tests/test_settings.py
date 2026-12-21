@@ -32,6 +32,7 @@ recent_days = 365
 baseline_days = 3650
 min_coverage = 0.7
 decimals = 2
+same_word = "same"
 [glance.statistic]
 f = "mean"
 [features.f]
@@ -39,6 +40,8 @@ title = "F"
 unit = "u"
 glance_title = "F card"
 glance_unit = " u"
+up_word = "up"
+down_word = "down"
 [chart]
 year_a = "#000000"
 [chart.span_days]
@@ -48,6 +51,8 @@ start_year = 2000
 min_year_share = 0.8
 confidence = 0.95
 decimals = 2
+label_chars = 22
+label_pad = 0.2
 [trends.f]
 statistic = "max"
 title = "F trend"
@@ -57,6 +62,13 @@ columns = ["A"]
 months = ["JAN"]
 [site]
 home_region = "a-region"
+name = "N"
+nav_map = "M"
+nav_table = "T"
+map_heading = "H"
+footer = "F"
+source_url = "https://example.test/src"
+fonts_url = "https://example.test/fonts"
 [http]
 user_agent = "test"
 timeout_seconds = 5
@@ -82,6 +94,7 @@ def test_values_are_read_from_the_file(tmp_path):
     assert (s.screening_max_gap_f, s.screening_min_years) == (10.0, 5)
     assert s.recent_window == timedelta(hours=12) and s.active_window == timedelta(days=30)
     assert s.glance_min_coverage == 0.7 and s.glance_recent_days == 365 and s.glance_statistic == {"f": "mean"}
+    assert s.site_name == "N" and s.glance_same_word == "same" and s.features["f"].up_word == "up" and s.trends_label_chars == 22 and s.trends_label_pad == 0.2
     assert s.trends_start_year == 2000 and s.trends["f"].statistic == "max" and s.trends_confidence == 0.95
     assert s.features["f"].glance_unit == " u" and s.chart["span_days"] == {"year": 365} and s.table_months == ("JAN",)
     assert s.first_year == {"a": 1990} and s.home_region == "a-region"
