@@ -202,7 +202,9 @@ title = "Daily high tide: change per decade"
 unit = "ft per decade"
 
 [table]
-# The column headings of the monthly table page. The month headings follow the four fixed ones.
+# The monthly table page's heading ({region} is the region's title) and its column headings. The month headings
+# follow the four fixed ones.
+title = "Monthly average water temperature (\u00b0F), {region}"
 columns = ["Station ID", "Station name", "Recent temperature (\u00b0F)", "Observation time"]
 months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
 
@@ -214,7 +216,7 @@ home_region = "northern-atlantic-coast"
 # Inter for text); source_url is the "Source code and data" link in the footer.
 name = "The Tempist"
 nav_map = "Map"
-nav_table = "Table"
+nav_table = "Water Temperature Table"
 map_heading = "Trends at a Glance"
 description = "How coastal water temperature, air temperature, wind and high tides compare with the last ten years, for stations along the Northern Atlantic coast."
 footer = "Data from NOAA NDBC and NOAA CO-OPS. This site is not affiliated with or endorsed by NOAA. Not for navigation or safety decisions."

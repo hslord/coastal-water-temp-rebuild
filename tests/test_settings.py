@@ -58,6 +58,7 @@ statistic = "max"
 title = "F trend"
 unit = "u per decade"
 [table]
+title = "T {region}"
 columns = ["A"]
 months = ["JAN"]
 [site]
@@ -97,7 +98,7 @@ def test_values_are_read_from_the_file(tmp_path):
     assert s.glance_min_coverage == 0.7 and s.glance_recent_days == 365 and s.glance_statistic == {"f": "mean"}
     assert s.site_name == "N" and s.site_description == "D" and s.glance_same_word == "same" and s.features["f"].up_word == "up" and s.trends_label_chars == 22 and s.trends_label_pad == 0.2
     assert s.trends_start_year == 2000 and s.trends["f"].statistic == "max" and s.trends_confidence == 0.95
-    assert s.features["f"].glance_unit == " u" and s.chart["span_days"] == {"year": 365} and s.table_months == ("JAN",)
+    assert s.features["f"].glance_unit == " u" and s.chart["span_days"] == {"year": 365} and s.table_months == ("JAN",) and s.table_title == "T {region}"
     assert s.first_year == {"a": 1990} and s.home_region == "a-region"
     assert s.sources["a"].min_interval_seconds == 0.5 and s.sources["a"].no_data_message == ""
 

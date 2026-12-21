@@ -71,7 +71,7 @@ def _cell(tag, text, href):
 
 
 def render_page(region, means_rows, end_year, recent, now, settings):
-    title = f"Monthly Average Temperature (°F) for {region.title}"
+    title = settings.table_title.format(region=region.title)
     head = "".join(_cell("th", c, None) for c in columns(settings))
     body = "\n".join("<tr>" + "".join(_cell("td", t, h) for t, h in row) + "</tr>"
                      for row in table_rows(region, means_rows, end_year, recent, now, settings))

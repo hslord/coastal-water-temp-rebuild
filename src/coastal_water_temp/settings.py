@@ -59,6 +59,7 @@ class Settings:
     trends_label_chars: int
     trends_label_pad: float
     trends: dict  # feature -> TrendPlot, in display order
+    table_title: str
     table_columns: tuple
     table_months: tuple
     water_level_recheck_days: int
@@ -120,6 +121,7 @@ def load_settings(path) -> Settings:
         trends_label_chars=int(data["trends"]["label_chars"]),
         trends_label_pad=float(data["trends"]["label_pad"]),
         trends={k: TrendPlot(**v) for k, v in data["trends"].items() if isinstance(v, dict)},
+        table_title=data["table"]["title"],
         table_columns=tuple(data["table"]["columns"]),
         table_months=tuple(data["table"]["months"]),
         water_level_recheck_days=int(data["daily"]["water_level_recheck_days"]),

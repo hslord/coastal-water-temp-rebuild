@@ -58,7 +58,7 @@ def page(recent, now=NOW):
 
 def test_title_columns_and_one_row_per_station_in_config_order():
     p = page({})
-    assert p.caption == "Monthly Average Temperature (°F) for Test Coast"
+    assert p.caption == "Monthly average water temperature (°F), Test Coast"
     assert p.rows[0] == list(columns(SETTINGS))
     assert [r[0] for r in p.rows[1:]] == ["44007", "8447930", "8454049"]
 
