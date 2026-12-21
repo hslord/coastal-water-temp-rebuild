@@ -502,7 +502,9 @@
     el("station-select").value = id;
     el("glance-station").innerHTML = "";  // filled by draw() once the station's data is loaded
     el("station-link").href = current.url;
-    el("station-link").textContent = current.source === "ndbc" ? "NDBC station page" : "CO-OPS station page";
+    el("station-link").textContent = (current.source === "ndbc" ? "NDBC station page" : "CO-OPS station page") + " \u2197";
+    el("dlg-name").textContent = current.name + " (" + current.id + ")";
+    el("dlg-kind").textContent = current.source === "ndbc" ? "Buoy or coastal station, NOAA NDBC" : "Tide station, NOAA CO-OPS";
     if (!dialog.open) { lastFocus = document.activeElement; dialog.showModal(); }
     history.replaceState(null, "", "#" + id + location.hash.replace(/^#[^&]*/, ""));  // a link with #<station id> opens the same station
     draw();

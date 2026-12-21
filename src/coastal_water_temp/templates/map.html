@@ -21,8 +21,15 @@
 <details class="how"><summary>How this is calculated</summary><p class="note" id="trend-note"></p></details>
 </section>
 
-<dialog id="dialog" aria-label="Trend charts">
+<dialog id="dialog" aria-labelledby="dlg-name">
 <div class="dlg">
+  <div class="dlg-head">
+    <div class="dlg-title"><h2 id="dlg-name"></h2><p id="dlg-kind"></p></div>
+    <div class="dlg-actions">
+      <a class="btn btn-primary" id="station-link" href="#" target="_blank" rel="noopener"></a>
+      <button type="button" class="btn" id="close">Close</button>
+    </div>
+  </div>
   <div class="bar">
     <label>Station <select id="station-select"></select></label>
     <label>View <select id="view"><option value="through">Through the year</option><option value="byyear">By year</option></select></label>
@@ -36,8 +43,6 @@
     <label>Values <select id="resolution"><option value="auto" id="auto-option">Auto (hourly when zoomed in)</option><option value="daily">Daily</option><option value="hourly">Hourly</option></select></label>
     <span class="spacer"></span>
     <button type="button" class="btn" id="reset">Reset</button>
-    <a id="station-link" href="#" target="_blank" rel="noopener">Station page</a>
-    <button type="button" class="btn" id="close">Close</button>
   </div>
   <div class="glance" id="glance-station" aria-label="At a glance for this station"></div>
   <div class="legend-bar" id="legend" aria-label="Legend"></div>

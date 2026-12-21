@@ -92,6 +92,9 @@ main.wrap > section { display: flex; flex-direction: column; gap: 12px; min-widt
 /* buttons and form controls */
 .btn { font: inherit; font-size: 14px; font-weight: 500; color: var(--navy); background: var(--surface); border: 1px solid var(--accent); border-radius: 6px; padding: 8px 14px; min-height: 40px; cursor: pointer; }
 .btn:hover { background: var(--line-soft); }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #FFFFFF; }
+.btn-primary:hover { background: var(--accent-ink); border-color: var(--accent-ink); color: #FFFFFF; }
 select, input[type=number] { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid #9FB0BD; border-radius: 6px; padding: 6px 8px; min-height: 36px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 0; }
 
@@ -111,6 +114,11 @@ td a { color: var(--accent); }
 dialog { width: 96vw; height: 94vh; max-width: none; max-height: none; padding: 0; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--surface); }
 dialog::backdrop { background: rgba(11, 42, 67, 0.55); }
 .dlg { display: flex; flex-direction: column; height: 100%; }
+.dlg-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.dlg-title { min-width: 0; }
+.dlg-title h2 { font-size: 20px; line-height: 1.2; }
+.dlg-title p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.dlg-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .bar label { display: flex; flex-direction: column; gap: 2px; color: var(--muted); }
 .bar input[type=number] { width: 64px; }

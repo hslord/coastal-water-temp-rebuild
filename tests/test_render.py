@@ -192,3 +192,9 @@ def test_pages_carry_a_description_icon_and_link_preview_tags():
 def test_map_page_notes_are_collapsed():
     assert render_map_page(REGION, SETTINGS, {}).count('<details class="how">') == 2
 
+
+def test_station_pop_up_has_a_title_row_with_the_noaa_link_and_close():
+    html = render_map_page(REGION, SETTINGS, {})
+    head = html[html.index('class="dlg-head"'):html.index('class="bar"')]
+    assert 'id="dlg-name"' in head and 'id="station-link"' in head and 'id="close"' in head
+    assert 'id="station-link"' not in html[html.index('class="bar"'):]
