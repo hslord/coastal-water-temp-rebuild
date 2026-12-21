@@ -66,6 +66,7 @@ class Settings:
     home_region: str
     site_name: str
     site_nav_map: str
+    site_nav_station: str
     site_nav_table: str
     site_map_heading: str
     site_description: str
@@ -128,6 +129,7 @@ def load_settings(path) -> Settings:
         home_region=data["site"]["home_region"],
         site_name=data["site"]["name"],
         site_nav_map=data["site"]["nav_map"],
+        site_nav_station=data["site"]["nav_station"],
         site_nav_table=data["site"]["nav_table"],
         site_map_heading=data["site"]["map_heading"],
         site_description=data["site"]["description"],

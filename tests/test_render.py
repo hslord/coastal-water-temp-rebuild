@@ -11,8 +11,10 @@ from coastal_water_temp.render import (
     columns,
     render_map_page,
     render_page,
+    render_station_page,
     table_rows,
     write_map,
+    write_station,
 )
 
 REGION = Region("test-coast", "Test Coast", "America/New_York", (
@@ -126,51 +128,64 @@ def test_table_page_links_to_the_map_page():
     assert 'href="test-coast-map.html"' in html
 
 
-def test_map_page_lists_every_station_with_coordinates_features_and_station_page_links():
-    html = render_map_page(REGION, SETTINGS, {"8447930": {"features": ["water_temp", "wind"], "hourly": {"wind": [2025, 2026]}, "hourlyStats": ["wind"]}})
+def test_map_page_lists_every_station_with_coordinates_and_a_link_to_the_station_page():
+    html = render_map_page(REGION, SETTINGS)
     page = json.loads(re.search(r"window.MAP_PAGE = (.*?);</script>", html, re.DOTALL).group(1))
+    assert page["regionId"] == "test-coast" and page["stationPage"] == "test-coast-station.html"
+    assert [s["id"] for s in page["stations"]] == ["44007", "8447930", "8454049"]
+    assert (page["stations"][1]["lat"], page["stations"][1]["lon"]) == (41.5, -70.7)
+    assert [f["key"] for f in page["features"]] == ["water_temp", "air_temp", "wind", "water_level"] and page["glanceDecimals"] == 2
+    assert page["trends"]["plots"] == [] and 'id="trend-plots"' in html  # no ranking passed: an empty list
+    assert page["chart"]["year_a"] == SETTINGS.chart["year_a"] and page["byYearMinCoverage"] == 0.8
+    assert 'href="test-coast.html"' in html and 'href="test-coast-station.html"' in html  # table and station page links
+    assert "<dialog" not in html and 'id="chart-water_temp"' not in html  # the charts are on the station page
+
+
+def test_station_page_lists_every_station_with_its_features_hourly_years_and_noaa_link():
+    html = render_station_page(REGION, SETTINGS, {"8447930": {"features": ["water_temp", "wind"], "hourly": {"wind": [2025, 2026]}, "hourlyStats": ["wind"]}})
+    page = json.loads(re.search(r"window.STATION_PAGE = (.*?);</script>", html, re.DOTALL).group(1))
     assert page["regionId"] == "test-coast" and page["timezone"] == "America/New_York"
     assert [s["id"] for s in page["stations"]] == ["44007", "8447930", "8454049"]
     wh = page["stations"][1]
-    assert (wh["lat"], wh["lon"], wh["features"]) == (41.5, -70.7, ["water_temp", "wind"])
-    assert wh["hourly"] == {"wind": [2025, 2026]} and wh["hourlyStats"] == ["wind"] and page["autoWeeks"] == SETTINGS.hourly_auto_weeks and page["byYearMinCoverage"] == 0.8
-    assert page["stations"][0]["hourlyStats"] == []
+    assert wh["features"] == ["water_temp", "wind"] and wh["hourly"] == {"wind": [2025, 2026]} and wh["hourlyStats"] == ["wind"]
+    assert page["autoWeeks"] == SETTINGS.hourly_auto_weeks and page["stations"][0]["hourlyStats"] == []
     assert wh["url"] == SETTINGS.sources["coops"].station_page_url.format(id="8447930")
     assert page["stations"][0]["features"] == []  # no data files for this station
-    assert [f["key"] for f in page["features"]] == ["water_temp", "air_temp", "wind", "water_level"] and page["glanceDecimals"] == 2
-    assert page["trends"]["plots"] == [] and 'id="trend-plots"' in html  # no ranking passed: an empty list
-    assert page["chart"]["year_a"] == SETTINGS.chart["year_a"] and page["chart"]["span_days"]["year"] == 365
-    assert 'href="test-coast.html"' in html  # link back to the table
+    assert page["chart"]["span_days"]["year"] == 365 and 'href="test-coast-map.html"' in html  # the navigation links back to the map
 
 
 def test_map_page_data_cannot_close_the_script_tag():
     region = Region("r", "R", "UTC", (Station("1", "ndbc", "</script><b>x", 1.0, 1.0),))
-    html = render_map_page(region, SETTINGS, {})
-    assert "</script><b>" not in html
+    assert "</script><b>" not in render_map_page(region, SETTINGS)
+    assert "</script><b>" not in render_station_page(region, SETTINGS, {})
 
 
-def test_write_map_writes_the_page_and_its_scripts(tmp_path):
-    write_map(tmp_path, REGION, render_map_page(REGION, SETTINGS, {}), SETTINGS)
-    assert (tmp_path / "test-coast-map.html").exists()
-    for name in ("trend_logic.js", "trend_map.js"):
-        assert (tmp_path / "assets" / name).stat().st_size > 1000
+def test_write_map_and_write_station_write_their_pages_and_scripts(tmp_path):
+    write_map(tmp_path, REGION, render_map_page(REGION, SETTINGS), SETTINGS)
+    write_station(tmp_path, REGION, render_station_page(REGION, SETTINGS, {}))
+    assert (tmp_path / "test-coast-map.html").exists() and (tmp_path / "test-coast-station.html").exists()
+    for name in ("trend_logic.js", "chart_common.js", "trend_map.js", "station.js"):
+        assert (tmp_path / "assets" / name).stat().st_size > 500
 
 
-def test_both_pages_share_the_header_navigation_and_footer_from_settings():
+def test_all_pages_share_the_header_navigation_and_footer_from_settings():
     table = render_page(REGION, MEANS, 2021, {}, NOW, SETTINGS)
-    map_page = render_map_page(REGION, SETTINGS, {})
-    for html in (table, map_page):
+    map_page = render_map_page(REGION, SETTINGS)
+    station_page = render_station_page(REGION, SETTINGS, {})
+    for html in (table, map_page, station_page):
         assert f'class="wordmark" href="index.html">{SETTINGS.site_name}<' in html
         assert 'href="test-coast-map.html"' in html and 'href="test-coast.html"' in html
         assert SETTINGS.site_footer in html and SETTINGS.site_source_url in html and 'href="assets/site.css"' in html
     assert f'href="test-coast.html" aria-current="page">{SETTINGS.site_nav_table}' in table
     assert f'href="test-coast-map.html" aria-current="page">{SETTINGS.site_nav_map}' in map_page
+    assert f'href="test-coast-station.html" aria-current="page">{SETTINGS.site_nav_station}' in station_page
+    assert f'href="test-coast-station.html">{SETTINGS.site_nav_station}' in table
     assert "Updated 15 Jan 2026" in table
 
 
 def test_map_page_heading_and_data_date_come_from_the_glance_dates():
     glance = {"asOf": {"water_temp": "2026-12-20", "wind": "2026-12-18"}, "stations": {}, "region": {}}
-    html = render_map_page(REGION, SETTINGS, {}, glance)
+    html = render_map_page(REGION, SETTINGS, glance)
     assert SETTINGS.site_map_heading in html and "Data through 20 Dec 2026" in html and "to 20 Dec 2026," in html
 
 
@@ -184,30 +199,17 @@ def test_the_stylesheet_is_written_with_each_page(tmp_path):
 
 
 def test_pages_carry_a_description_icon_and_link_preview_tags():
-    for html in (render_page(REGION, MEANS, 2021, {}, NOW, SETTINGS), render_map_page(REGION, SETTINGS, {})):
+    for html in (render_page(REGION, MEANS, 2021, {}, NOW, SETTINGS), render_map_page(REGION, SETTINGS), render_station_page(REGION, SETTINGS, {})):
         assert f'<meta name="description" content="{SETTINGS.site_description}">' in html
         assert 'rel="icon" href="assets/favicon.svg"' in html and 'property="og:title"' in html
 
 
 def test_map_page_notes_are_collapsed():
-    assert render_map_page(REGION, SETTINGS, {}).count('<details class="how">') == 2
+    assert render_map_page(REGION, SETTINGS).count('<details class="how">') == 2
 
 
-def test_station_pop_up_has_a_title_row_with_the_noaa_link_and_close():
-    html = render_map_page(REGION, SETTINGS, {})
-    head = html[html.index('class="dlg-head"'):html.index('class="bar"')]
-    assert 'id="dlg-name"' in head and 'id="station-link"' in head and 'id="close"' in head
-    assert 'id="station-link"' not in html[html.index('class="bar"'):]
 
 
-def test_pop_up_keeps_station_and_year_up_front_and_the_rest_under_advanced_with_chart_tabs():
-    html = render_map_page(REGION, SETTINGS, {})
-    bar = html[html.index('class="bar"'):html.index('id="glance-station"')]
-    front, advanced = bar[:bar.index('id="advanced"')], bar[bar.index('id="advanced"'):]
-    assert 'id="station-select"' in front and 'id="year"' in front and 'id="advanced-toggle"' in front
-    for control in ("view", "compare-year", "from-year", "span", "show", "resolution", "reset"):
-        assert f'id="{control}"' in advanced and f'id="{control}"' not in front
-    assert 'id="chart-tabs"' in html
 
 
 def test_table_cells_carry_their_column_heading_for_the_phone_layout():
@@ -215,3 +217,28 @@ def test_table_cells_carry_their_column_heading_for_the_phone_layout():
     first_row = html[html.index("<tbody>"):html.index("</tr>", html.index("<tbody>"))]
     labels = re.findall(r'<td data-label="([^"]*)"', first_row)
     assert labels == list(columns(SETTINGS)) and "JAN" in labels
+
+
+def test_station_page_title_row_has_the_station_switcher_and_the_noaa_link():
+    html = render_station_page(REGION, SETTINGS, {})
+    head = html[html.index('class="dlg-head"'):html.index('class="dlg-body"')]
+    assert 'id="station-select"' in head and 'id="station-link"' in head and 'back-link' not in html
+    assert 'id="station-select"' not in html[html.index('class="dlg-body"'):]
+
+
+def test_station_page_settings_sit_in_a_left_column_with_the_rest_under_advanced():
+    html = render_station_page(REGION, SETTINGS, {})
+    column = html[html.index('class="filters"'):html.index('class="dlg-main"')]
+    front, advanced = column[:column.index('id="advanced"')], column[column.index('id="advanced"'):]
+    assert 'id="year"' in front and 'id="compare-year"' in front and 'id="advanced-toggle"' in front
+    for control in ("view", "span", "start-month", "show", "resolution", "from-year", "to-year", "reset"):
+        assert f'id="{control}"' in advanced and f'id="{control}"' not in front
+
+
+def test_every_chart_panel_has_a_header_a_plot_and_a_show_larger_button():
+    html = render_station_page(REGION, SETTINGS, {})
+    for key in ("water_temp", "air_temp", "wind", "water_level"):
+        for part in (f'id="head-{key}"', f'id="chart-{key}"', f'id="notes-{key}"', f'id="enlarge-{key}"'):
+            assert part in html
+    assert 'id="chart-tabs"' in html and 'id="glance-station"' not in html and 'class="wrap wide"' in html
+
