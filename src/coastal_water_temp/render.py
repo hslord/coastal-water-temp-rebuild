@@ -103,8 +103,9 @@ def render_map_page(region, settings, at_a_glance=None, ranking=None):
             "glance": at_a_glance or {"asOf": {}, "stations": {}, "region": {}}}
     days = sorted(date.fromisoformat(d) for d in page["glance"]["asOf"].values())
     through = f"{days[-1].day} {days[-1]:%b %Y}" if days else ""
-    subline = f"{region.title}. The last 12 months" + (f", to {through}," if through else "") + " against the 10 years before."
+    subline = "The last 12 months" + (f", to {through}," if through else "") + " against the 10 years before."
     content = Template(_read("templates/map.html")).substitute(heading=escape(settings.site_map_heading), subline=escape(subline),
+                                                               site_name=escape(settings.site_name), lede=escape(settings.site_map_lede.format(region=region.title)),
                                                                table_href=escape(f"{region.id}.html"))
     scripts = Template(_read("templates/map_scripts.html")).substitute(page_json=json.dumps(page).replace("</", "<\\/"))
     path = "" if region.id == settings.home_region else f"{region.id}-map.html"  # the home region's map page is also the home page

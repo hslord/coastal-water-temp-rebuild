@@ -69,6 +69,7 @@ class Settings:
     site_nav_station: str
     site_nav_table: str
     site_map_heading: str
+    site_map_lede: str
     site_description: str
     site_footer: str
     site_source_url: str
@@ -133,6 +134,7 @@ def load_settings(path) -> Settings:
         site_nav_station=data["site"]["nav_station"],
         site_nav_table=data["site"]["nav_table"],
         site_map_heading=data["site"]["map_heading"],
+        site_map_lede=data["site"]["map_lede"],
         site_description=data["site"]["description"],
         site_footer=data["site"]["footer"],
         site_source_url=data["site"]["source_url"],

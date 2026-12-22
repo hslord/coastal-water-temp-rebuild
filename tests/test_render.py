@@ -2,6 +2,7 @@ import json
 import re
 from dataclasses import replace
 from datetime import UTC, datetime
+from html import escape
 from html.parser import HTMLParser
 
 from helpers import SETTINGS
@@ -186,7 +187,7 @@ def test_all_pages_share_the_header_navigation_and_footer_from_settings():
 def test_map_page_heading_and_data_date_come_from_the_glance_dates():
     glance = {"asOf": {"water_temp": "2026-12-20", "wind": "2026-12-18"}, "stations": {}, "region": {}}
     html = render_map_page(REGION, SETTINGS, glance)
-    assert SETTINGS.site_map_heading in html and "Data through 20 Dec 2026" in html and "to 20 Dec 2026," in html
+    assert escape(SETTINGS.site_map_lede.format(region="Test Coast")) in html and SETTINGS.site_map_heading in html and "Data through 20 Dec 2026" in html and "to 20 Dec 2026," in html
 
 
 def test_the_stylesheet_is_written_with_each_page(tmp_path):

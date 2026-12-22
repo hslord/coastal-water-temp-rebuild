@@ -220,6 +220,8 @@ nav_map = "Map"
 nav_station = "Station Charts"
 nav_table = "Water Temp Table"
 map_heading = "Trends at a Glance"
+# The introduction at the top of the map page, after the site name. {region} is the region's title.
+map_lede = "is a place to explore water temperature, air temperature, wind and high tide along the {region} coast. Pick a NOAA station below to chart its history, compare years, and see which stations are changing most."
 description = "How coastal water temperature, air temperature, wind and high tides compare with the last ten years, for stations along the Northern Atlantic coast."
 footer = "Data from NOAA NDBC and NOAA CO-OPS. This site is not affiliated with or endorsed by NOAA. Not for navigation or safety decisions."
 source_url = "https://github.com/hslord/coastal-water-temp-rebuild"
