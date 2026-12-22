@@ -143,12 +143,12 @@ def test_map_page_lists_every_station_with_coordinates_and_a_link_to_the_station
 
 
 def test_station_page_lists_every_station_with_its_features_hourly_years_and_noaa_link():
-    html = render_station_page(REGION, SETTINGS, {"8447930": {"features": ["water_temp", "wind"], "hourly": {"wind": [2025, 2026]}, "hourlyStats": ["wind"]}})
+    html = render_station_page(REGION, SETTINGS, {"8447930": {"features": ["water_temp", "wind"], "hourly": {"wind": [2025, 2026]}, "hourlyStats": ["wind"], "since": "1986-12"}})
     page = json.loads(re.search(r"window.STATION_PAGE = (.*?);</script>", html, re.DOTALL).group(1))
     assert page["regionId"] == "test-coast" and page["timezone"] == "America/New_York"
     assert [s["id"] for s in page["stations"]] == ["44007", "8447930", "8454049"]
     wh = page["stations"][1]
-    assert wh["features"] == ["water_temp", "wind"] and wh["hourly"] == {"wind": [2025, 2026]} and wh["hourlyStats"] == ["wind"]
+    assert wh["features"] == ["water_temp", "wind"] and wh["hourly"] == {"wind": [2025, 2026]} and wh["hourlyStats"] == ["wind"] and wh["since"] == "1986-12"
     assert page["autoWeeks"] == SETTINGS.hourly_auto_weeks and page["stations"][0]["hourlyStats"] == []
     assert wh["url"] == SETTINGS.sources["coops"].station_page_url.format(id="8447930")
     assert page["stations"][0]["features"] == []  # no data files for this station

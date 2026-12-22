@@ -8,7 +8,7 @@
 // Page data: window.STATION_PAGE.
 (function () {
   "use strict";
-  var PAGE = window.STATION_PAGE;  // {regionId, timezone, autoWeeks, byYearMinCoverage, glanceDecimals, glanceSameWord, features: [{key, title, glanceTitle, glanceUnit, upWord, downWord}], chart, stations: [{id, name, source, url, features, hourly, hourlyStats}]}
+  var PAGE = window.STATION_PAGE;  // {regionId, timezone, autoWeeks, byYearMinCoverage, glanceDecimals, glanceSameWord, features: [{key, title, glanceTitle, glanceUnit, upWord, downWord}], chart, stations: [{id, name, source, url, features, hourly, hourlyStats, since}]}
   var C = ChartCommon(PAGE), CHART = C.CHART, LOOK = C.LOOK, axis = C.axis, axisTitle = C.axisTitle, tint = C.tint, GLANCE_ITEMS = C.GLANCE_ITEMS, signed = C.signed, el = C.el;
   var FEATURES = PAGE.features.map(function (f) { return {key: f.key, title: f.title}; });
   TrendLogic.configure({minYearsTypical: CHART.min_years_typical, minYearsTrend: CHART.min_years_trend});
@@ -404,12 +404,17 @@
 
   // ---- station
   var baseTitle = document.title;
+  function sinceText(since) {  // " since December 1986" from "1986-12", or nothing when the station has no data
+    if (!since) return "";
+    var p = since.split("-");
+    return " since " + new Date(Date.UTC(+p[0], +p[1] - 1, 1)).toLocaleString("en-US", {month: "long", year: "numeric", timeZone: "UTC"});
+  }
   function showStation(id) {
     current = stationById[id];
     el("station-select").value = id;
     el("station-link").href = current.url;
     el("station-link").textContent = (current.source === "ndbc" ? "NDBC station page" : "CO-OPS station page") + " \u2197";
-    el("dlg-kind").textContent = current.source === "ndbc" ? "Buoy or coastal station, NOAA NDBC" : "Tide station, NOAA CO-OPS";
+    el("dlg-kind").textContent = (current.source === "ndbc" ? "Buoy or coastal station, NOAA NDBC" : "Tide station, NOAA CO-OPS") + sinceText(current.since);
     document.title = current.name + " - " + baseTitle;
     history.replaceState(null, "", "#" + id + location.hash.replace(/^#[^&]*/, ""));  // a link with #<station id> opens the same station
     applySelection();

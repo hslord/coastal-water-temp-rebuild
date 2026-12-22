@@ -121,7 +121,7 @@ def render_station_page(region, settings, available):
     stations = [{"id": s.id, "name": s.name, "source": s.source,
                  "url": settings.sources[s.source].station_page_url.format(id=s.id),
                  "features": available.get(s.id, none)["features"], "hourly": available.get(s.id, none)["hourly"],
-                 "hourlyStats": available.get(s.id, none).get("hourlyStats", [])} for s in region.stations]
+                 "hourlyStats": available.get(s.id, none).get("hourlyStats", []), "since": available.get(s.id, none).get("since", "")} for s in region.stations]
     page = {"regionId": region.id, "timezone": region.timezone, "autoWeeks": settings.hourly_auto_weeks,
             "byYearMinCoverage": settings.by_year_min_coverage, "glanceDecimals": settings.glance_decimals,
             "glanceSameWord": settings.glance_same_word, "features": _features_json(settings), "chart": settings.chart, "stations": stations}
