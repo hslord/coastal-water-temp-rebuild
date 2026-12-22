@@ -71,7 +71,7 @@
         height: 56 + 28 * p.rows.length, margin: {l: 8, r: 56, t: 8, b: 40}, showlegend: false, bargap: 0.3, dragmode: false,
         font: LOOK.font, paper_bgcolor: CLEAR, plot_bgcolor: CLEAR, hoverlabel: LOOK.hoverlabel,
         xaxis: axis({fixedrange: true, range: xRange, zeroline: true, zerolinecolor: ink, zerolinewidth: 1.5, gridcolor: CHART.grid_color, tickformat: "." + d + "f"}),
-        yaxis: {fixedrange: true, autorange: "reversed", automargin: true, tickvals: p.rows.map(function (r) { return r.name; }), ticktext: p.rows.map(function (r) { return label(r.name); })}
+        yaxis: {fixedrange: true, autorange: "reversed", automargin: true, ticks: "outside", ticklen: 10, tickcolor: CLEAR, tickvals: p.rows.map(function (r) { return r.name; }), ticktext: p.rows.map(function (r) { return label(r.name); })}
       }, {displayModeBar: false, responsive: true});
       node.on("plotly_click", function (ev) { openStation(p.rows[ev.points[0].pointIndex].id); });
     });
