@@ -33,7 +33,7 @@ def test_write_trend_data_writes_one_file_per_station_and_feature_with_data(tmp_
                       [DailyRow("8447930", date(2024, 1, 2), 3, 41.0, 41.0, 41.0), DailyRow("9999999", date(2024, 1, 2), 3, 1.0, 1.0, 1.0)])
     available = trend_data.write_trend_data(tmp_path / "site", data, region, SETTINGS)
     folder = tmp_path / "site" / "data" / region.id
-    assert available == {"8447930": {"features": ["water_temp", "wind"], "hourly": {}}} and sorted(p.name for p in folder.iterdir()) == ["8447930_water_temp.json", "8447930_wind.json"]  # 9999999 is not in the region
+    assert available == {"8447930": {"since": "2024-01", "features": ["water_temp", "wind"], "hourly": {}}} and sorted(p.name for p in folder.iterdir()) == ["8447930_water_temp.json", "8447930_wind.json"]  # 9999999 is not in the region
     wind = json.loads((folder / "8447930_wind.json").read_text())
     assert wind["unit"] == "knots" and wind["stats"]["mean"]["2024"][1] == 7.5
 

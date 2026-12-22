@@ -1,5 +1,5 @@
 id = "northern-atlantic-coast"
-title = "Northern Atlantic Coast"
+title = "New England"
 timezone = "America/New_York"
 
 # Names are copied as returned by the sources; edit freely. lat and lon (decimal degrees, west is
@@ -61,6 +61,76 @@ lat = 41.397
 lon = -71.033
 
 [[stations]]
+id = "44098"
+source = "ndbc"
+name = "Jeffrey's Ledge, NH (160)"
+lat = 42.8
+lon = -70.169
+
+[[stations]]
+id = "44097"
+source = "ndbc"
+name = "Block Island, RI  (154)"
+lat = 40.966
+lon = -71.123
+
+[[stations]]
+id = "44090"
+source = "ndbc"
+name = "Cape Cod Bay, MA (221)"
+lat = 41.84
+lon = -70.329
+
+[[stations]]
+id = "44085"
+source = "ndbc"
+name = "Buzzards Bay, MA (260)"
+lat = 41.387
+lon = -71.032
+
+[[stations]]
+id = "44029"
+source = "ndbc"
+name = "Buoy A01 - Massachusetts Bay"
+lat = 42.523
+lon = -70.566
+
+[[stations]]
+id = "44030"
+source = "ndbc"
+name = "Buoy B01 - Western Maine Shelf"
+lat = 43.179
+lon = -70.426
+
+[[stations]]
+id = "44032"
+source = "ndbc"
+name = "Buoy E01 - Central Maine Shelf"
+lat = 43.715
+lon = -69.355
+
+[[stations]]
+id = "44033"
+source = "ndbc"
+name = "Buoy F01 - Penobscot Bay"
+lat = 44.055
+lon = -68.996
+
+[[stations]]
+id = "44034"
+source = "ndbc"
+name = "Buoy I01 - Eastern Maine Shelf"
+lat = 44.103
+lon = -68.112
+
+[[stations]]
+id = "44037"
+source = "ndbc"
+name = "Buoy M01 - Jordan Basin"
+lat = 43.497
+lon = -67.876
+
+[[stations]]
 id = "8410140"
 source = "coops"
 name = "Eastport"
@@ -87,6 +157,13 @@ source = "coops"
 name = "Portland"
 lat = 43.6581
 lon = -70.2442
+
+[[stations]]
+id = "8419870"
+source = "coops"
+name = "Seavey Island"
+lat = 43.0797
+lon = -70.7411
 
 [[stations]]
 id = "8447386"

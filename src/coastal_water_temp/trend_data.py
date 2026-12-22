@@ -105,7 +105,7 @@ def write_trend_data(site_dir, data_dir, region, settings):
 
     Features with a gap in settings.screening_daily_max_gap have outlier values left out first (daily.screen);
     hourly values also get the spike rule (settings.screening_hourly_spike_gap).
-    Hourly files are copied the same way. Returns {station id: {"features": [features with a file],
+    Hourly files are copied the same way. Returns {station id: {"since": "YYYY-MM" of the first daily row of any feature, "features": [features with a file],
     "hourly": {feature: [years with an hourly file]}, "hourlyStats": [features with hourly statistics]}}, which the map page uses to know what to load."""
     out = Path(site_dir) / "data" / region.id
     available = defaultdict(lambda: {"features": [], "hourly": {}})
@@ -122,6 +122,8 @@ def write_trend_data(site_dir, data_dir, region, settings):
             if s.id not in by_station:
                 continue
             out.mkdir(parents=True, exist_ok=True)
+            first = f"{min(r.date for r in by_station[s.id]):%Y-%m}"  # the month of the station's first daily row, for any feature
+            available[s.id]["since"] = min(first, available[s.id].get("since", first))
             stats = {stat: {str(y): v for y, v in station_years(by_station[s.id], stat, excluded).items()} for stat in STATS}
             stat = settings.glance_statistic[feature]
             values = {r.date: getattr(r, stat) for r in by_station[s.id] if (r.station_id, r.date, stat) not in excluded}

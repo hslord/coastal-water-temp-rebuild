@@ -103,8 +103,9 @@ def render_map_page(region, settings, at_a_glance=None, ranking=None):
             "glance": at_a_glance or {"asOf": {}, "stations": {}, "region": {}}}
     days = sorted(date.fromisoformat(d) for d in page["glance"]["asOf"].values())
     through = f"{days[-1].day} {days[-1]:%b %Y}" if days else ""
-    subline = f"{region.title}. The last 12 months" + (f", to {through}," if through else "") + " against the 10 years before."
+    subline = "The last 12 months" + (f", to {through}," if through else "") + " against the 10 years before."
     content = Template(_read("templates/map.html")).substitute(heading=escape(settings.site_map_heading), subline=escape(subline),
+                                                               site_name=escape(settings.site_name), lede=escape(settings.site_map_lede.format(region=region.title)),
                                                                table_href=escape(f"{region.id}.html"))
     scripts = Template(_read("templates/map_scripts.html")).substitute(page_json=json.dumps(page).replace("</", "<\\/"))
     path = "" if region.id == settings.home_region else f"{region.id}-map.html"  # the home region's map page is also the home page
@@ -120,7 +121,7 @@ def render_station_page(region, settings, available):
     stations = [{"id": s.id, "name": s.name, "source": s.source,
                  "url": settings.sources[s.source].station_page_url.format(id=s.id),
                  "features": available.get(s.id, none)["features"], "hourly": available.get(s.id, none)["hourly"],
-                 "hourlyStats": available.get(s.id, none).get("hourlyStats", [])} for s in region.stations]
+                 "hourlyStats": available.get(s.id, none).get("hourlyStats", []), "since": available.get(s.id, none).get("since", "")} for s in region.stations]
     page = {"regionId": region.id, "timezone": region.timezone, "autoWeeks": settings.hourly_auto_weeks,
             "byYearMinCoverage": settings.by_year_min_coverage, "glanceDecimals": settings.glance_decimals,
             "glanceSameWord": settings.glance_same_word, "features": _features_json(settings), "chart": settings.chart, "stations": stations}
